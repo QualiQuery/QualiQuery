@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+    <a href="https://github.com/QualiQuery/QualiQuery/actions/workflows/ci.yml"><img src="https://github.com/QualiQuery/QualiQuery/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.11-blue?style=flat-square" alt="Python">
   <img src="https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square" alt="FastAPI">
   <img src="https://img.shields.io/badge/Vue-3-42b883?style=flat-square" alt="Vue">
