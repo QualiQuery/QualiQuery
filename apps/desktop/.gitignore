@@ -1,0 +1,9 @@
+# Desktop sidecar and installer outputs
+src-tauri/binaries/*.exe
+src-tauri/target/
+node_modules/
+dist/
+web-dist/
+
+# Tauri generates these schemas at build time.
+src-tauri/gen/schemas/

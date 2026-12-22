@@ -1,0 +1,29 @@
+services:
+  qualiquery:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: qualiquery:latest
+    container_name: qualiquery
+    ports:
+      # 只绑本机回环：容器内是 0.0.0.0，但宿主机不开公网。
+      # 要对外提供服务，请先打开认证（config.yml 里 auth.enable + 32 位以上 secret）。
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - qualiquery-data:/data
+    environment:
+      # 演示/本机用途：允许"未启用认证 + 非回环监听"。
+      # 部署到公网请删掉这一行，并配置 auth。
+      QUALIQUERY_ALLOW_INSECURE_PUBLIC: "1"
+      QUALIQUERY_PROFILE: server
+      TZ: Asia/Shanghai
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+
+volumes:
+  qualiquery-data:

@@ -1,0 +1,231 @@
+{
+ "ok": true,
+ "data": {
+  "curPage": "1",
+  "totalPages": 9,
+  "pageSize": "20",
+  "totalCount": 178,
+  "brokenPromisesRecordVos": [
+   {
+    "bizId": "2133755602540900000",
+    "socialCreditCode": "91110000MA00DEMO00",
+    "saicSysNo": "DEMO0000",
+    "nameSaic": "示例进出口有限公司（1）",
+    "inTime": "2026-12-18",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "0118",
+    "depCodeChgName": "京朝阳关"
+   },
+   {
+    "bizId": "2133755602540900001",
+    "socialCreditCode": "91110000MA00DEMO01",
+    "saicSysNo": "DEMO0001",
+    "nameSaic": "演示国际贸易有限公司（2）",
+    "inTime": "2026-12-18",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "0202",
+    "depCodeChgName": "新港海关"
+   },
+   {
+    "bizId": "2133755602540900002",
+    "socialCreditCode": "91110000MA00DEMO02",
+    "saicSysNo": "DEMO0002",
+    "nameSaic": "样例报关服务有限公司（3）",
+    "inTime": "2026-12-18",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "0210",
+    "depCodeChgName": "武清海关"
+   },
+   {
+    "bizId": "2133755602540900003",
+    "socialCreditCode": "91110000MA00DEMO03",
+    "saicSysNo": "DEMO0003",
+    "nameSaic": "测试供应链管理有限公司（4）",
+    "inTime": "2026-12-18",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "0210",
+    "depCodeChgName": "武清海关"
+   },
+   {
+    "bizId": "2133755602540900004",
+    "socialCreditCode": "91110000MA00DEMO04",
+    "saicSysNo": "DEMO0004",
+    "nameSaic": "虚构国际物流有限公司（5）",
+    "inTime": "2026-12-18",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "4603",
+    "depCodeChgName": "南阳海关"
+   },
+   {
+    "bizId": "2133755602540900005",
+    "socialCreditCode": "91110000MA00DEMO05",
+    "saicSysNo": "DEMO0005",
+    "nameSaic": "示例进出口有限公司（6）",
+    "inTime": "2026-12-18",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "4603",
+    "depCodeChgName": "南阳海关"
+   },
+   {
+    "bizId": "2133755602540900006",
+    "socialCreditCode": "91110000MA00DEMO06",
+    "saicSysNo": "DEMO0006",
+    "nameSaic": "演示国际贸易有限公司（7）",
+    "inTime": "2026-12-17",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "0906",
+    "depCodeChgName": "连保税区"
+   },
+   {
+    "bizId": "2133755602540900007",
+    "socialCreditCode": "91110000MA00DEMO07",
+    "saicSysNo": "DEMO0007",
+    "nameSaic": "样例报关服务有限公司（8）",
+    "inTime": "2026-12-17",
+    "inCode": "15",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "4266",
+    "depCodeChgName": "即墨海关"
+   },
+   {
+    "bizId": "2133755602540900008",
+    "socialCreditCode": "91110000MA00DEMO08",
+    "saicSysNo": "DEMO0008",
+    "nameSaic": "测试供应链管理有限公司（9）",
+    "inTime": "2026-12-17",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "5355",
+    "depCodeChgName": "福中海关"
+   },
+   {
+    "bizId": "2133755602540900009",
+    "socialCreditCode": "91110000MA00DEMO09",
+    "saicSysNo": "DEMO0009",
+    "nameSaic": "虚构国际物流有限公司（10）",
+    "inTime": "2026-12-17",
+    "inCode": "15",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "5355",
+    "depCodeChgName": "福中海关"
+   },
+   {
+    "bizId": "2133755602540900010",
+    "socialCreditCode": "91110000MA00DEMO10",
+    "saicSysNo": "DEMO0010",
+    "nameSaic": "示例进出口有限公司（11）",
+    "inTime": "2026-12-16",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "3309",
+    "depCodeChgName": "滁州海关"
+   },
+   {
+    "bizId": "2133755602540900011",
+    "socialCreditCode": "91110000MA00DEMO11",
+    "saicSysNo": "DEMO0011",
+    "nameSaic": "演示国际贸易有限公司（12）",
+    "inTime": "2026-12-15",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "3327",
+    "depCodeChgName": "亳州海关"
+   },
+   {
+    "bizId": "2133755602540900012",
+    "socialCreditCode": "91110000MA00DEMO12",
+    "saicSysNo": "DEMO0012",
+    "nameSaic": "样例报关服务有限公司（13）",
+    "inTime": "2026-12-15",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "3516",
+    "depCodeChgName": "平潭海关"
+   },
+   {
+    "bizId": "2133755602540900013",
+    "socialCreditCode": "91110000MA00DEMO13",
+    "saicSysNo": "DEMO0013",
+    "nameSaic": "测试供应链管理有限公司（14）",
+    "inTime": "2026-12-15",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "3516",
+    "depCodeChgName": "平潭海关"
+   },
+   {
+    "bizId": "2133755602540900014",
+    "socialCreditCode": "91110000MA00DEMO14",
+    "saicSysNo": "DEMO0014",
+    "nameSaic": "虚构国际物流有限公司（15）",
+    "inTime": "2026-12-14",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "2213",
+    "depCodeChgName": "莘庄海关"
+   },
+   {
+    "bizId": "2133755602540900015",
+    "socialCreditCode": "91110000MA00DEMO15",
+    "saicSysNo": "DEMO0015",
+    "nameSaic": "示例进出口有限公司（16）",
+    "inTime": "2026-12-14",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "5355",
+    "depCodeChgName": "福中海关"
+   },
+   {
+    "bizId": "2133755602540900016",
+    "socialCreditCode": "91110000MA00DEMO16",
+    "saicSysNo": "DEMO0016",
+    "nameSaic": "演示国际贸易有限公司（17）",
+    "inTime": "2026-12-14",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "8603",
+    "depCodeChgName": "瑞丽海关"
+   },
+   {
+    "bizId": "2133755602540900017",
+    "socialCreditCode": "91110000MA00DEMO17",
+    "saicSysNo": "DEMO0017",
+    "nameSaic": "样例报关服务有限公司（18）",
+    "inTime": "2026-12-11",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "2213",
+    "depCodeChgName": "莘庄海关"
+   },
+   {
+    "bizId": "2133755602540900018",
+    "socialCreditCode": "91110000MA00DEMO18",
+    "saicSysNo": "DEMO0018",
+    "nameSaic": "测试供应链管理有限公司（19）",
+    "inTime": "2026-12-11",
+    "inCode": "11",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "5355",
+    "depCodeChgName": "福中海关"
+   },
+   {
+    "bizId": "2133755602540900019",
+    "socialCreditCode": "91110000MA00DEMO19",
+    "saicSysNo": "DEMO0019",
+    "nameSaic": "虚构国际物流有限公司（20）",
+    "inTime": "2026-12-10",
+    "inCode": "12",
+    "inReason": "示例：该企业违反海关相关法律、行政法规，由司法机关依法予以刑事处罚（脱敏）。",
+    "depCodeChg": "2921",
+    "depCodeChgName": "义乌海关"
+   }
+  ]
+ }
+}

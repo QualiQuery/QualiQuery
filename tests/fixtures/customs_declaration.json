@@ -1,0 +1,191 @@
+{
+ "ok": true,
+ "data": {
+  "curPage": "1",
+  "totalPages": 4619,
+  "pageSize": "20",
+  "copInfoList": [
+   {
+    "socialCreditCode": "91110000MA00DEMO00",
+    "fullName": "示例进出口有限公司（1）",
+    "customsCode": "0128",
+    "customsCodeName": "顺义海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000000000",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO01",
+    "fullName": "演示国际贸易有限公司（2）",
+    "customsCode": "0128",
+    "customsCodeName": "顺义海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000007919",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO02",
+    "fullName": "样例报关服务有限公司（3）",
+    "customsCode": "0114",
+    "customsCodeName": "海淀海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000015838",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO03",
+    "fullName": "测试供应链管理有限公司（4）",
+    "customsCode": "0128",
+    "customsCodeName": "顺义海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000023757",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO04",
+    "fullName": "虚构国际物流有限公司（5）",
+    "customsCode": "0126",
+    "customsCodeName": "丰台海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000031676",
+    "quaName": "进出口货物收发货人,报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO05",
+    "fullName": "示例进出口有限公司（6）",
+    "customsCode": "0118",
+    "customsCodeName": "京朝阳关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000039595",
+    "quaName": "进出口货物收发货人,报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO06",
+    "fullName": "演示国际贸易有限公司（7）",
+    "customsCode": "0119",
+    "customsCodeName": "通州海关",
+    "creditLvl": "0",
+    "entSeqNo": "202300000000047514",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO07",
+    "fullName": "样例报关服务有限公司（8）",
+    "customsCode": "0104",
+    "customsCodeName": "京西城关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000055433",
+    "quaName": "进出口货物收发货人,报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO08",
+    "fullName": "测试供应链管理有限公司（9）",
+    "customsCode": "0118",
+    "customsCodeName": "京朝阳关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000063352",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO09",
+    "fullName": "虚构国际物流有限公司（10）",
+    "customsCode": "0114",
+    "customsCodeName": "海淀海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000071271",
+    "quaName": "进出口货物收发货人,报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO10",
+    "fullName": "示例进出口有限公司（11）",
+    "customsCode": "0118",
+    "customsCodeName": "京朝阳关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000079190",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO11",
+    "fullName": "演示国际贸易有限公司（12）",
+    "customsCode": "0128",
+    "customsCodeName": "顺义海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000087109",
+    "quaName": "进出口货物收发货人,报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO12",
+    "fullName": "样例报关服务有限公司（13）",
+    "customsCode": "0128",
+    "customsCodeName": "顺义海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000095028",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO13",
+    "fullName": "测试供应链管理有限公司（14）",
+    "customsCode": "0118",
+    "customsCodeName": "京朝阳关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000102947",
+    "quaName": "进出口货物收发货人,报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO14",
+    "fullName": "虚构国际物流有限公司（15）",
+    "customsCode": "0128",
+    "customsCodeName": "顺义海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000110866",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO15",
+    "fullName": "示例进出口有限公司（16）",
+    "customsCode": "0128",
+    "customsCodeName": "顺义海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000118785",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO16",
+    "fullName": "演示国际贸易有限公司（17）",
+    "customsCode": "0118",
+    "customsCodeName": "京朝阳关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000126704",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO17",
+    "fullName": "样例报关服务有限公司（18）",
+    "customsCode": "0128",
+    "customsCodeName": "顺义海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000134623",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO18",
+    "fullName": "测试供应链管理有限公司（19）",
+    "customsCode": "0118",
+    "customsCodeName": "京朝阳关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000142542",
+    "quaName": "报关企业"
+   },
+   {
+    "socialCreditCode": "91110000MA00DEMO19",
+    "fullName": "虚构国际物流有限公司（20）",
+    "customsCode": "0126",
+    "customsCodeName": "丰台海关",
+    "creditLvl": "B",
+    "entSeqNo": "202300000000150461",
+    "quaName": "进出口货物收发货人,报关企业"
+   }
+  ],
+  "totalCount": 4619
+ }
+}

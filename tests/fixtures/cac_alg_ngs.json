@@ -1,0 +1,52 @@
+{
+  "code": 0,
+  "message": null,
+  "page": 1,
+  "perPage": 50,
+  "totalPage": 1,
+  "totalSum": 3,
+  "dataList": [
+    {
+      "id": "alg_1f0c2b64-0000-4000-8000-000000000001",
+      "algName": "示例智能调度算法",
+      "subjectId": "prin_0000000000000000000000000001",
+      "subjectName": "示例数据科技有限公司",
+      "subjectNature": "ORGANIZATION",
+      "algType": "SCHEDULING_DECISION",
+      "subType": null,
+      "announceContentFile": "/principalOrithm/additional/user_sample_0001.pdf",
+      "recordNo": "网信算备110108000000001260001号",
+      "recordDate": "2026-10-10",
+      "serialNumber": "20",
+      "status": "PASS"
+    },
+    {
+      "id": "alg_1f0c2b64-0000-4000-8000-000000000002",
+      "algName": "示例内容推荐算法",
+      "subjectId": "prin_0000000000000000000000000002",
+      "subjectName": "样例网络技术有限公司",
+      "subjectNature": "ORGANIZATION",
+      "algType": "PERSONALIZED_RECOMMEND",
+      "subType": null,
+      "announceContentFile": "/principalOrithm/additional/user_sample_0002.pdf",
+      "recordNo": "网信算备320505000000002260011号",
+      "recordDate": "2026-09-12",
+      "serialNumber": "20",
+      "status": "PASS_UPDATE"
+    },
+    {
+      "id": "alg_1f0c2b64-0000-4000-8000-000000000003",
+      "algName": null,
+      "subjectId": "prin_0000000000000000000000000003",
+      "subjectName": "演示信息技术有限公司",
+      "subjectNature": "ORGANIZATION",
+      "algType": "RETRIEVAL_FILTER",
+      "subType": null,
+      "announceContentFile": null,
+      "recordNo": "网信算备440106000000003260015号",
+      "recordDate": "2026-08-01",
+      "serialNumber": "19",
+      "status": "PASS"
+    }
+  ]
+}

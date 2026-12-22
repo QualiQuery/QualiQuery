@@ -1,0 +1,13 @@
+{
+ "_note": [
+  "2026-12-20 本机实测捕获的一对真实明密文，用于验证本适配器的 SM4 变体与 zwfw.mct.gov.cn 服务端一致。",
+  "请求：POST https://zwfw.mct.gov.cn/portal/whscjydw  data={data: <request_cipher>}（SM4-ECB/PKCS7，base64 且 + 替换为 @）",
+  "响应：{code:200, data:<response_cipher>}，解密后即 response_plain。",
+  "完全脱敏：查询词是一个不存在的机构名，响应是 0 条，不含任何主体信息。"
+ ],
+ "key": "fe3144acd1cec197",
+ "request_plain": "{\"pageSize\":\"15\",\"pageNum\":\"1\",\"name\":\"不存在的机构XYZ\",\"region1\":\"\",\"number\":\"\",\"typeT\":\"经营性互联网文化单位\"}",
+ "request_cipher": "QkJzLirswEUg5k9wP0/dc3hZqwj/6ykKO2x/TWPzuQ2S6RM6kvT/6NaNHTJaHrp9nel6lTyvdfq0dTM4cJXESNVJ9B3StjJSMxjvUCgR75S3fcM3LhNeiJw@iyI9YTFf7YKZboMEnvC8LE1LwMiBZMPQ/TEm6tL1Kz88fWD5K6W9C2m8HTivT8XYab3DRCkg",
+ "response_cipher": "LTHiYkqW10tr1LamWGPDSVOQJVwEZu3mFHZhk@iy/SdJ2WBKCNxge4LzsLYjh2Tv0OrxhGN7CVCuuNNy7hqbrk7PJPzN@tZBotRnHLRAbVE=",
+ "response_plain": "{\"pagination\":{\"total\":0,\"current\":1,\"totalPage\":0,\"pageSize\":15},\"list\":[]}"
+}

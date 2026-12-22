@@ -1,0 +1,637 @@
+/* ------------------------------------------------------------------ */
+/* 设计令牌：**这里不定义任何颜色**。                                   */
+/* 全部 --qq-* 变量由 src/styles/theme.ts 的 cssVars() 在运行时写到     */
+/* <html> 上（main.ts 首帧前调用一次，theme store 之后跟随模式变化）。  */
+/* 想改色 → 只改 theme.ts 的 TOKENS / accent，本文件自动跟随。          */
+/* ------------------------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+html {
+  background-color: var(--qq-bg);
+}
+
+body {
+  font-family: var(--qq-font);
+  background-color: var(--qq-bg);
+  color: var(--qq-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+::selection {
+  background: var(--qq-primary-soft);
+  color: var(--qq-text);
+}
+
+/* ------------------------------------------------------------------ */
+/* 背景图案层（纯 CSS）：z-index 0，内容层 .qq-config 为 z-index 1      */
+/* 颜色全部来自 --qq-bg-* 令牌，强度由 --qq-bg-factor 乘上去。          */
+/* ------------------------------------------------------------------ */
+
+.qq-bg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.qq-bg-layer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: var(--qq-bg-factor, 1);
+  transition: opacity 0.25s ease;
+}
+
+/* 细网格：1px 线，间隔 32px */
+.qq-bg-layer[data-pattern='grid']::before {
+  background-image:
+    linear-gradient(to right, var(--qq-bg-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--qq-bg-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: -1px -1px;
+}
+
+/* 点阵：1px 点，间隔 24px */
+.qq-bg-layer[data-pattern='dots']::before {
+  background-image: radial-gradient(circle, var(--qq-bg-dot) 1px, transparent 1.4px);
+  background-size: 24px 24px;
+  background-position: 0 0;
+}
+
+/* 极光：两团极缓慢漂移的径向光斑（60–90s 一个来回） */
+.qq-bg-aurora {
+  position: absolute;
+  inset: -32%;
+  opacity: 0;
+  background-image:
+    radial-gradient(36% 30% at 24% 26%, var(--qq-bg-aurora-1), transparent 62%),
+    radial-gradient(32% 28% at 78% 72%, var(--qq-bg-aurora-2), transparent 60%);
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+.qq-bg-layer[data-pattern='aurora'] .qq-bg-aurora,
+.qq-bg-layer.has-aurora .qq-bg-aurora {
+  opacity: calc(var(--qq-bg-aurora-opacity) * var(--qq-bg-factor, 1));
+  animation: qq-aurora-drift 84s ease-in-out infinite alternate;
+}
+
+@keyframes qq-aurora-drift {
+  0% {
+    transform: translate3d(-3%, -2%, 0) scale(1.02);
+  }
+  50% {
+    transform: translate3d(2%, 3%, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-2%, 4%, 0) scale(1.03);
+  }
+}
+
+/* 尊重系统的「减少动态效果」：只留静态图案，停掉漂移 */
+@media (prefers-reduced-motion: reduce) {
+  .qq-bg-layer::before,
+  .qq-bg-layer .qq-bg-aurora {
+    animation: none !important;
+    transition: none !important;
+    will-change: auto;
+  }
+}
+
+/* 滚动条：桌面端更细，避免抢视觉 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--qq-border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--qq-border-strong);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ------------------------------------------------------------------ */
+/* 通用布局工具类                                                      */
+/* ------------------------------------------------------------------ */
+
+.qq-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 28px 48px;
+  max-width: 1440px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.qq-page.is-narrow {
+  max-width: 1080px;
+}
+
+.qq-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.qq-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.qq-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.qq-grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.qq-muted {
+  color: var(--qq-text-dim);
+}
+
+.qq-soft {
+  color: var(--qq-text-soft);
+}
+
+.qq-small {
+  font-size: 12px;
+}
+
+.qq-mono {
+  font-family: var(--qq-mono);
+  font-size: 12.5px;
+  letter-spacing: -0.01em;
+}
+
+.qq-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--qq-text);
+}
+
+.qq-divider {
+  height: 1px;
+  background: var(--qq-border);
+  width: 100%;
+}
+
+/* 正文内联链接：石青下划线，hover 变铜色 —— 铜色只做“指路”，不做按钮 */
+.qq-link {
+  color: var(--qq-primary);
+  text-decoration: none;
+  border-bottom: 1px solid var(--qq-primary-edge);
+  padding-bottom: 1px;
+  transition: color 0.15s ease, border-color 0.15s ease;
+  cursor: pointer;
+  background: none;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  font: inherit;
+}
+
+.qq-link:hover {
+  color: var(--qq-accent);
+  border-bottom-color: var(--qq-accent-edge);
+}
+
+/* ------------------------------------------------------------------ */
+/* 卡片：默认描边，hover 换成 primary 40%                               */
+/* ------------------------------------------------------------------ */
+
+.qq-card-hover {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.qq-card-hover:hover {
+  border-color: var(--qq-primary-edge);
+  box-shadow: var(--qq-shadow);
+}
+
+/* 铜色强调徽章：高亮、数据强调、选中卡片描边都用它 */
+.qq-accent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--qq-accent-edge);
+  background: var(--qq-accent-soft);
+  color: var(--qq-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.qq-primary-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--qq-primary-edge);
+  background: var(--qq-primary-soft);
+  color: var(--qq-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+/* 中性徽章：未接入 / 未知 */
+.qq-muted-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--qq-border);
+  background: var(--qq-surface-2);
+  color: var(--qq-text-soft);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ */
+/* 代码 / JSON 块                                                      */
+/* ------------------------------------------------------------------ */
+
+.qq-pre {
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--qq-surface-2);
+  border: 1px solid var(--qq-border);
+  border-radius: var(--qq-radius-sm);
+  font-family: var(--qq-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--qq-text-dim);
+  overflow: auto;
+  max-height: 460px;
+  white-space: pre;
+  tab-size: 2;
+}
+
+/* ------------------------------------------------------------------ */
+/* 资质矩阵（手写表格：列固定、行可展开，n-data-table 反而更绕）        */
+/* ------------------------------------------------------------------ */
+
+.qq-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.qq-matrix thead th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--qq-text-soft);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--qq-border);
+  white-space: nowrap;
+}
+
+.qq-matrix tbody td {
+  padding: 12px;
+  border-bottom: 1px solid var(--qq-border);
+  vertical-align: top;
+  color: var(--qq-text);
+}
+
+.qq-matrix tbody tr.qq-matrix-row {
+  transition: background-color 0.15s ease;
+}
+
+.qq-matrix tbody tr.qq-matrix-row:hover {
+  background: var(--qq-surface-2);
+}
+
+.qq-matrix tbody tr.qq-matrix-row.is-open {
+  background: var(--qq-surface-2);
+}
+
+.qq-matrix tbody tr.qq-matrix-row.is-empty td {
+  color: var(--qq-text-soft);
+}
+
+.qq-matrix tbody tr.qq-matrix-detail > td {
+  background: var(--qq-surface-2);
+  padding: 0 12px 14px;
+}
+
+.qq-matrix-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--qq-border);
+  background: transparent;
+  color: var(--qq-text-dim);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.qq-matrix-toggle:hover {
+  color: var(--qq-primary);
+  border-color: var(--qq-primary-edge);
+}
+
+/* ------------------------------------------------------------------ */
+/* 证据摘要                                                            */
+/* ------------------------------------------------------------------ */
+
+.qq-evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.qq-evidence-item {
+  border: 1px solid var(--qq-border);
+  border-radius: var(--qq-radius-sm);
+  padding: 12px 14px;
+  background: var(--qq-surface);
+}
+
+.qq-evidence-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.qq-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px 18px;
+  font-size: 12.5px;
+  color: var(--qq-text-dim);
+}
+
+.qq-evidence-grid b {
+  color: var(--qq-text);
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------ */
+/* 工作台 hero                                                         */
+/* ------------------------------------------------------------------ */
+
+.qq-hero {
+  padding: 4px 2px 0;
+}
+
+.qq-hero h1 {
+  margin: 0 0 8px;
+  font-size: 23px;
+  line-height: 1.35;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.qq-hero p {
+  margin: 0;
+  color: var(--qq-text-dim);
+  font-size: 13.5px;
+  line-height: 1.7;
+  max-width: 760px;
+}
+
+.qq-query-card {
+  border-radius: var(--qq-radius);
+  box-shadow: var(--qq-shadow);
+}
+
+/* ------------------------------------------------------------------ */
+/* 响应式                                                              */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 960px) {
+  .qq-page {
+    padding: 18px 16px 36px;
+  }
+
+  .qq-hero h1 {
+    font-size: 20px;
+  }
+
+  .qq-grid-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- 打印 / 另存 PDF ----------
+   用户会把结果打印或存成 PDF 交给同事/领导，所以必须是一张"白底、无导航、
+   表格不截断"的文档，而不是深色页面的截图。 */
+@media print {
+  @page {
+    margin: 12mm 10mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  /* 隐藏导航与所有交互控件 */
+  .qq-sider,
+  .qq-header,
+  .qq-header-right,
+  .qq-page-actions,
+  .qq-entity-actions,
+  .n-pagination,
+  .n-popover,
+  .n-tooltip,
+  .n-drawer,
+  .n-modal,
+  .n-message-container,
+  .n-notification-container {
+    display: none !important;
+  }
+
+  .qq-shell,
+  .qq-main-layout,
+  .qq-main {
+    display: block !important;
+    background: #fff !important;
+  }
+
+  /* 卡片/表格回到纸面样式 */
+  .n-card,
+  .qq-card,
+  .qq-entity-card,
+  .qq-group {
+    border: 1px solid #d0d0d0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .n-data-table,
+  .n-data-table * {
+    color: #111 !important;
+    background: #fff !important;
+  }
+
+  .n-data-table th,
+  .n-data-table td {
+    border-color: #d0d0d0 !important;
+  }
+
+  /* 表格不要横向滚动，宁可换行 */
+  .n-data-table-base-table-body,
+  .n-data-table .n-scrollbar {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  .n-data-table td,
+  .n-data-table th {
+    white-space: normal !important;
+    word-break: break-word;
+  }
+
+  /* 链接打印成可读文本 */
+  a {
+    color: #111 !important;
+    text-decoration: underline;
+  }
+
+  /* 分页只保留统计文字时也别显示按钮 */
+  .n-pagination-item {
+    display: none !important;
+  }
+}
+
+/* 打印时强制"纸面配色"：深色主题的 CSS 变量会把表格和卡片染黑，
+   只改 color/background 压不住 NaiveUI 的变量优先级，所以直接把变量改掉。 */
+@media print {
+  html,
+  body {
+    --qq-bg: #ffffff !important;
+    --qq-surface: #ffffff !important;
+    --qq-surface-2: #f7f7f7 !important;
+    --qq-border: #d8d8d8 !important;
+    --qq-border-strong: #bdbdbd !important;
+    --qq-text: #111111 !important;
+    --qq-text-dim: #444444 !important;
+    --qq-text-soft: #333333 !important;
+    --n-color: #ffffff !important;
+    --n-color-1: #ffffff !important;
+    --n-color-2: #fafafa !important;
+    --n-color-3: #f2f2f2 !important;
+    --n-text-color: #111111 !important;
+    --n-text-color-1: #111111 !important;
+    --n-text-color-2: #333333 !important;
+    --n-text-color-3: #555555 !important;
+    --n-border-color: #d8d8d8 !important;
+    --n-fill-color: #f5f5f5 !important;
+    --n-table-color: #ffffff !important;
+    --n-table-header-color: #f2f2f2 !important;
+    --n-card-color: #ffffff !important;
+  }
+
+  /* 深色卡片、表头、标签一律回到浅底 */
+  .qq-card,
+  .qq-entity-card,
+  .qq-group,
+  .qq-entity-group,
+  .qq-overview,
+  .n-card,
+  [class*='qq-group'] {
+    background: #ffffff !important;
+  }
+
+  .n-data-table-th {
+    background: #f2f2f2 !important;
+  }
+
+  .n-data-table-tr:hover .n-data-table-td {
+    background: #ffffff !important;
+  }
+}
+
+@media print {
+  /* 输入框与标签在深色主题下是深底，打印会变成黑块 */
+  .n-input,
+  .n-input__input-el,
+  .n-input__border,
+  .n-input__state-border,
+  .n-base-selection,
+  .n-base-selection-label {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .n-input__placeholder,
+  .n-base-selection-placeholder {
+    color: #666666 !important;
+  }
+
+  .n-tag {
+    background: #f2f2f2 !important;
+    color: #111111 !important;
+    border: 1px solid #d8d8d8 !important;
+  }
+
+  h1,
+  h2,
+  h3,
+  .qq-page h1,
+  .qq-hero h1 {
+    color: #111111 !important;
+  }
+}

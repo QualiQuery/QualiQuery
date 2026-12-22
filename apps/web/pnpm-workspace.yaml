@@ -1,0 +1,7 @@
+# pnpm 11 把安装策略放在这里（package.json 的 "pnpm" 字段已不再读取）。
+# 只允许 esbuild 执行构建脚本：Vite 依赖它的原生二进制。
+packages:
+  - '.'
+
+allowBuilds:
+  esbuild: true

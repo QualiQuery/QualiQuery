@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="QualiQuery：国内资质证照查询的一站式聚合层" />
+    <title>QualiQuery · 资质查询</title>
+
+    <!-- 品牌资产：public/brand + public/favicon.*，均为设计侧交付的唯一定稿 -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/brand/icon-256.png" />
+    <meta property="og:image" content="/brand/icon-512.png" />
+
+    <!-- 状态栏 / 地址栏配色：与 theme.ts 的 bodyColor 对齐（深色默认，浅色跟随系统） -->
+    <meta name="theme-color" content="#0D1216" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F5F7F8" media="(prefers-color-scheme: light)" />
+
+    <!--
+      首帧防闪：暗色是默认主题，这一行只是 main.ts 注入 --qq-* 变量之前的底色，
+      取值与 styles/theme.ts 的 TOKENS.dark.bodyColor 一致。改主题请改那里。
+    -->
+    <style>
+      html {
+        background-color: #0d1216;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

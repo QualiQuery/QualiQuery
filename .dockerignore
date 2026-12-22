@@ -1,0 +1,30 @@
+# 版本控制与本地数据
+.git
+.gitignore
+.github
+data
+.probe
+tmp_*
+docs/screenshots
+docs/reviews
+apps/web/shots
+apps/desktop/shots
+
+# 前端依赖与产物（容器里重新构建）
+apps/web/node_modules
+apps/web/dist
+apps/desktop/node_modules
+apps/desktop/dist
+apps/desktop/web-dist
+apps/desktop/src-tauri/target
+
+# Python 缓存
+**/__pycache__
+**/*.pyc
+.venv
+.pytest_cache
+.ruff_cache
+
+# 本地配置与安装标记
+config.yml
+.qualiquery-installed.json

@@ -1,0 +1,8 @@
+{
+  "success": true,
+  "params": {
+    "domainName": "example.com",
+    "blackListLevel": 2,
+    "queryTime": "2026-12-20T10:00:00+08:00"
+  }
+}

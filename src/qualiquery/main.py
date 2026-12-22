@@ -1,0 +1,280 @@
+"""应用入口：FastAPI 装配 + 静态前端托管 + CLI。
+
+单端口形态（DESIGN D2）：``uvicorn qualiquery.main:app`` 同时提供 ``/api/*``
+与 ``apps/web/dist`` 的前端产物。前端构建产物不存在时，``/`` 返回一个提示页，
+不报错——这样后端可以先独立跑起来。
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import os
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from qualiquery import __version__
+from qualiquery.api import build_router
+from qualiquery.core.config import active_profile, config, store, validate_runtime_security
+from qualiquery.core.db import dispose_db, init_db
+from qualiquery.core.jobs import reap_orphans
+from qualiquery.core.logbuf import install_log_capture
+from qualiquery.core.maintenance import run_maintenance
+from qualiquery.core.proxy_pool import pool as proxy_pool
+from qualiquery.net.ipv6_pool import ipv6_pool
+
+log = logging.getLogger("qualiquery")
+
+
+def _resolve_web_dist() -> Path:
+    """Resolve packaged UI resources, preferring Tauri resources then PyInstaller data."""
+    configured = os.environ.get("QUALIQUERY_WEB_DIST")
+    if configured:
+        candidate = Path(configured).resolve()
+        if (candidate / "index.html").is_file():
+            return candidate
+
+    # PyInstaller --onefile extracts --add-data assets under _MEIPASS. This
+    # fallback makes the sidecar resilient to platform-specific resource_dir paths.
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    if bundle_root:
+        candidate = Path(bundle_root) / "web-dist"
+        if (candidate / "index.html").is_file():
+            return candidate.resolve()
+
+    return (store.home / "apps" / "web" / "dist").resolve()
+
+
+WEB_DIST = _resolve_web_dist()
+
+
+async def _maintenance_loop(stop: asyncio.Event) -> None:
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=6 * 60 * 60)
+        except TimeoutError:
+            try:
+                await run_maintenance()
+            except Exception:  # noqa: BLE001
+                log.exception("后台维护失败")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    install_log_capture()
+    await init_db()
+    reaped = await reap_orphans()
+    validate_runtime_security()
+    if not config.auth.enable and config.system.host in ("127.0.0.1", "localhost", "::1"):
+        log.warning("认证未启用：当前仅允许本机访问；公开部署前请启用 auth.enable 并设置强密码")
+    if config.proxy.local_ipv6_pool.enable:
+        await ipv6_pool.start()
+    elif config.proxy.extra_api.url and not config.proxy.tunnel.url:
+        await proxy_pool.start()
+    maintenance = await run_maintenance()
+    stop = asyncio.Event()
+    maintenance_task = asyncio.create_task(_maintenance_loop(stop), name="maintenance")
+    log.info("QualiQuery %s 启动 | 数据目录 %s | 清理残留作业 %s 个 | 维护 %s", __version__, store.data_dir, reaped, maintenance)
+    yield
+    stop.set()
+    maintenance_task.cancel()
+    await asyncio.gather(maintenance_task, return_exceptions=True)
+    await proxy_pool.stop()
+    await dispose_db()
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="QualiQuery",
+        version=__version__,
+        description="国内资质证照查询的一站式聚合层",
+        lifespan=lifespan,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://tauri.localhost",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def _static_cache_headers(request: Request, call_next):
+        response = await call_next(request)
+        # Vite emits content-hashed assets; immutable caching removes repeated
+        # reload latency without risking stale HTML or API responses.
+        if request.url.path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(_request: Request, exc: RequestValidationError):
+        """把 FastAPI 的英文 422 换成前后端约定好的错误结构。
+
+        之前空输入会返回 `[{"type":"string_too_short","msg":"String should have at least
+        1 character"}]`——用户看不懂，也不知道下一步该做什么。
+        """
+        details = [
+            {"field": ".".join(str(p) for p in err.get("loc", [])), "msg": err.get("msg")}
+            for err in exc.errors()
+        ]
+        fields = {item["field"] for item in details}
+        if any(field.endswith("target.value") for field in fields):
+            message = "请输入要查询的内容（至少 1 个字符）"
+        elif any(field.endswith("keywords") for field in fields):
+            message = "关键词不能为空，至少提供一个非空关键词"
+        else:
+            message = "请求参数无效，请检查输入后重试"
+        return JSONResponse(
+            status_code=422,
+            content={
+                "ok": False,
+                "error": {"kind": "bad_request", "message": message, "detail": details},
+            },
+        )
+
+    app.include_router(build_router(), prefix="/api")
+
+    @app.get("/api/profile", include_in_schema=False)
+    async def _profile() -> dict[str, str]:
+        """运行形态标记：``desktop`` / ``server``。
+
+        桌面客户端由 Tauri 壳层拉起本进程并固定监听 127.0.0.1，``config.yml`` 里的
+        ``system.host / port / web_ui`` 对用户没有意义；前端据此把这三项收起来。
+        放在这里而不是 ``api`` 包里，是因为这条与「配置能力」无关，只是一句事实声明。
+        """
+        return {"profile": active_profile(store.home), "version": __version__}
+
+    _mount_web(app)
+    return app
+
+
+def _mount_web(app: FastAPI) -> None:
+    if (WEB_DIST / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def spa(full_path: str):
+        if full_path.startswith("api/"):
+            return HTMLResponse("Not Found", status_code=404)
+        candidate = (WEB_DIST / full_path).resolve()
+        if WEB_DIST.exists() and str(candidate).startswith(str(WEB_DIST.resolve())) and candidate.is_file():
+            return FileResponse(candidate)
+        index = WEB_DIST / "index.html"
+        if index.is_file():
+            return FileResponse(index)
+        return HTMLResponse(
+            "<h2>QualiQuery 后端已启动</h2>"
+            "<p>前端产物尚未构建。开发模式请运行 "
+            "<code>pnpm --dir apps/web dev</code>（默认 5173），"
+            "或在 <code>apps/web</code> 执行 <code>pnpm build</code> 后刷新本页。</p>"
+            f"<p>API 文档：<a href='/docs'>/docs</a>　版本 {__version__}</p>",
+            status_code=200,
+        )
+
+
+app = create_app()
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="qualiquery", description=f"QualiQuery v{__version__}")
+    parser.add_argument(
+        "command",
+        nargs="?",
+        default="serve",
+        choices=["serve", "version", "sources", "mcp", "mcp-http", "cache", "maintenance", "index"],
+    )
+    parser.add_argument("--host", default=None)
+    parser.add_argument("--port", type=int, default=None)
+    parser.add_argument("--reload", action="store_true")
+    parser.add_argument("--source", default=None, help="index 子命令：要刷新的数据源 id")
+    parser.add_argument("--start", type=int, default=None, help="index 子命令：起始公告 id")
+    parser.add_argument("--scan", type=int, default=None, help="index 子命令：扫描多少个 id")
+    parser.add_argument("--full", action="store_true", help="index 子命令：忽略水位线，重扫全部")
+    parser.add_argument("--params", default=None, help="index 子命令：传给适配器的 JSON 参数")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = _parse_args(argv)
+    if args.command == "version":
+        print(__version__)
+        return
+    if args.command == "sources":
+        from qualiquery.adapters.registry import all_sources
+
+        for adapter in all_sources():
+            desc = adapter.descriptor()
+            print(f"{desc.id:<16} {desc.channel:<7} {desc.label}  (ttl={desc.ttl_days}d)")
+        return
+
+    if args.command == "cache":
+        from qualiquery.core import cache
+
+        print(asyncio.run(cache.stats()))
+        return
+
+    if args.command == "maintenance":
+        from qualiquery.core.db import init_db
+
+        async def _maintenance() -> None:
+            await init_db()
+            print(await run_maintenance())
+
+        asyncio.run(_maintenance())
+        return
+
+    if args.command == "index":
+        from qualiquery.core.db import init_db
+        from qualiquery.core.indexer import index_stats, refresh_source
+
+        source = args.source or "vatsc_batch"
+
+        async def _run() -> None:
+            await init_db()
+            import json as _json
+
+            extra = _json.loads(args.params) if args.params else None
+            stats = await refresh_source(
+                source, start=args.start, scan=args.scan, full=args.full, extra_params=extra
+            )
+            print(stats)
+            print(await index_stats())
+
+        asyncio.run(_run())
+        return
+
+    if args.command in ("mcp", "mcp-http"):
+        from qualiquery.mcp_server import run_http, run_stdio
+
+        if args.command == "mcp-http":
+            run_http(host=args.host or "0.0.0.0", port=args.port or config.mcp.port)
+        else:
+            run_stdio()
+        return
+
+    import uvicorn
+
+    host = args.host or config.system.host
+    port = args.port or config.system.port
+    if config.system.web_ui:
+        shown = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+        print(f"web ui: http://{shown}:{port}")
+    validate_runtime_security(host)
+    uvicorn.run("qualiquery.main:app", host=host, port=port, reload=args.reload)
+
+
+if __name__ == "__main__":
+    main()

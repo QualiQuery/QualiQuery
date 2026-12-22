@@ -1,0 +1,20 @@
+{
+ "ok": true,
+ "data": {
+  "curPage": "1",
+  "totalPages": 1,
+  "pageSize": "20",
+  "totalCount": 2,
+  "copInfoList": [
+   {
+    "socialCreditCode": "91110000MA00DEMO01",
+    "fullName": "字段缺失示例有限公司"
+   },
+   {
+    "socialCreditCode": null,
+    "fullName": null,
+    "creditLvl": null
+   }
+  ]
+ }
+}

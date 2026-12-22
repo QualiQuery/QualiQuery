@@ -1,0 +1,53 @@
+name: 新增数据源 / 口径
+description: 提议接入一个新的官方查询入口
+labels: ["source", "enhancement"]
+body:
+  - type: input
+    id: official
+    attributes:
+      label: 官方入口 URL
+      description: 要能被公开访问的查询页，不要贴需要登录的后台
+    validations:
+      required: true
+  - type: dropdown
+    id: captcha
+    attributes:
+      label: 验证码 / 反爬形态（实测过的填）
+      options:
+        - 无验证码
+        - 图像字符码
+        - 滑块 / 拼图（AJ-Captcha 等）
+        - 点选文字
+        - 极验 / 行为验证
+        - 需要登录
+        - 不确定
+    validations:
+      required: true
+  - type: dropdown
+    id: shape
+    attributes:
+      label: 建议形态
+      options:
+        - 实时查询（LOOKUP）
+        - 批次索引（INDEX）
+        - 需要人工（MANUAL_ONCE）
+        - 不确定
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 实测证据
+      description: 请求/响应片段（脱敏）、状态码、返回条数级、是否可按企业名/证号检索
+      placeholder: |
+        GET https://example.gov.cn/api/search?name=x → 200 {"total": 12, "rows":[...]}
+        无验证码；按企业名模糊匹配；全国覆盖
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 确认
+      options:
+        - label: 我只用公开查询入口，没有绕过登录/鉴权
+          required: true

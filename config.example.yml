@@ -1,0 +1,72 @@
+system:
+  host: 127.0.0.1
+  port: 8000
+  http_client_timeout: 30
+  web_ui: true
+  detail_concurrency: 5
+  global_concurrency: 6
+captcha:
+  enable: true
+  save_failed_img: false
+  save_failed_img_path: data/failed_captcha
+  retry_times: 3
+  slider:
+    downscale: 2
+    top_k: 3
+    min_side_ratio: 0.25
+    ratio_low: 0.7
+    ratio_high: 1.4
+    early_exit_ratio: 0.5
+proxy:
+  local_ipv6_pool:
+    enable: false
+    pool_num: 88
+    check_interval: 1
+    ipv6_network_card: eth0
+  tunnel:
+    url: null
+  extra_api:
+    url: null
+    extra_interval: 3
+    timeout: 100
+    timeout_drop: 8
+    check_proxy: true
+    proxy_timeout: 0.5
+    check_proxy_num: 20
+    auto_maintenace: true
+    pool_num: 100
+risk_avoidance:
+  allow_type:
+  - web
+  - app
+  - mapp
+  - kapp
+  - bweb
+  - bapp
+  - bmapp
+  - bkapp
+  prohibit_suffix: []
+log:
+  dir: logs
+  file_head: qualiquery
+  backup_count: 7
+  save_log: false
+  output_console: true
+  buffer_size: 1000
+history:
+  save_query_history: true
+  max_rows: 20000
+auth:
+  enable: false
+  secret: change-me
+  session_hours: 72
+  users:
+  - username: admin
+    password: admin123
+mcp:
+  enable: false
+  port: 16182
+cache:
+  default_ttl_days: 30
+  index_refresh_hours: 24
+  evidence_keep_months: 6

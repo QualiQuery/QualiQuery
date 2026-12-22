@@ -1,0 +1,60 @@
+"""序列化：API 层与 MCP 工具共用，避免两边各写一份字段映射。"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from qualiquery.core.categories import all_categories, category_label
+from qualiquery.core.timeutil import iso
+
+
+def record_to_dict(record: Any) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "category": record.category,
+        "license_no": record.license_no_raw,
+        "license_no_normalized": record.license_no_normalized,
+        "scope": record.scope,
+        "status": record.status,
+        "issued_at": record.issued_at,
+        "expires_at": record.expires_at,
+        "authority": record.authority,
+        "source_id": record.source_id,
+        "observed_at": iso(record.observed_at),
+        "confidence": record.confidence,
+        "cached": record.cached,
+        "payload": record.payload,
+    }
+
+
+def job_to_dict(job: Any) -> dict[str, Any]:
+    return {
+        "id": job.id,
+        "target": job.target,
+        "sources": job.sources,
+        "mode": job.mode,
+        "state": job.state,
+        "per_source": job.per_source or {},
+        "count": job.count,
+        "error": job.error,
+        "created_at": iso(job.created_at),
+        "finished_at": iso(job.finished_at),
+    }
+
+
+def entity_to_dict(key: str, records: list[Any]) -> dict[str, Any]:
+    names: list[str] = []
+    for record in records:
+        payload = record.payload or {}
+        if isinstance(payload, dict):
+            name = payload.get("unitName") or payload.get("subjectName")
+            if name and name not in names:
+                names.append(str(name))
+    present = {r.category for r in records}
+    return {
+        "entity": {"key": key, "names": names, "uscc": key if len(key) == 18 else None},
+        "records": [record_to_dict(r) for r in records],
+        "sources_hit": sorted({r.source_id for r in records}),
+        "missing_categories": [c for c in all_categories() if c not in present],
+        "category_labels": {c: category_label(c) for c in all_categories()},
+    }

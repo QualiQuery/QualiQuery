@@ -1,0 +1,80 @@
+{
+  "name": "qualiquery",
+  "version": "0.1.0",
+  "description": "国内资质证照查询聚合：一次输入，查遍工信部 ICP 备案、公安联网备案、网信办算法/生成式 AI/区块链备案、增值电信许可、食品与医疗器械、海关信用、文旅与广电许可、专利公布公告。数据来自各政府网站的公开发布内容，非官方接口。",
+  "homepage": "https://github.com/QualiQuery/QualiQuery",
+  "repository": { "type": "git", "url": "https://github.com/QualiQuery/QualiQuery.git" },
+  "license": "MIT",
+  "transport": [
+    { "type": "stdio", "command": "qualiquery", "args": ["mcp"] },
+    { "type": "streamable-http", "url": "http://127.0.0.1:16182/mcp" }
+  ],
+  "annotations": {
+    "read_only_hint": true,
+    "destructive_hint": false,
+    "idempotent_hint": true,
+    "open_world_hint": true
+  },
+  "tools": [
+    {
+      "name": "quali_entity",
+      "description": "【首选】给公司名/域名/统一社会信用代码，返回该主体在各政府站的全部资质；域名会先经 ICP 备案反推主办单位。每条记录带 status_basis 说明状态依据（source/expiry/hit），skipped 列出按设计未查询的口径。",
+      "read_only": true,
+      "input": {
+        "value": "string",
+        "kind": "domain|entity_name|uscc|null",
+        "categories": "string[]|null",
+        "format": "json|md",
+        "timeout_ms": "int (default 60000, max 180000)",
+        "include_records": "boolean",
+        "max_records_per_channel": "int (default 20)"
+      }
+    },
+    {
+      "name": "quali_query",
+      "description": "单口径查询：按机构+口径查一条资质（如 institution=miit, channel=icp_web）。慢源可用 timeout_ms 限定预算，超时返回结构化 error.kind=timeout。",
+      "read_only": true,
+      "input": {
+        "value": "string",
+        "institution": "string",
+        "channel": "string",
+        "kind": "string|null",
+        "mode": "auto|force_refresh",
+        "source": "string|null",
+        "timeout_ms": "int (default 60000)"
+      }
+    },
+    {
+      "name": "quali_batch",
+      "description": "批量：多个主体 × 指定口径。targets 写 \"miit/icp_web\"，或 pairs 写 [{institution,channel}]；单格超时按 timeout_ms 降级，summary 区分 ok/empty/error。",
+      "read_only": true,
+      "input": {
+        "values": "string[]",
+        "targets": "string[]|null",
+        "pairs": "{institution,channel}[]|null",
+        "mode": "auto|force_refresh",
+        "concurrency": "int 1-6",
+        "include_records": "boolean",
+        "max_records_per_cell": "int",
+        "timeout_ms": "int (default 30000, per cell)"
+      }
+    },
+    {
+      "name": "quali_institutions",
+      "description": "列出机构、查询口径与可用渠道（含未接入的占位项）。",
+      "read_only": true,
+      "input": {}
+    },
+    {
+      "name": "quali_sources",
+      "description": "列出数据源形态（lookup/index）、缓存天数、验证码形态、caveats 与自动程度说明。",
+      "read_only": true,
+      "input": {}
+    }
+  ],
+  "notes": [
+    "ok=false 是没查成（被拦截/超时），records_count=0 才是查了没有。",
+    "status_basis=hit 表示只是命中、没有有效性依据；只有 valid_by_basis.verified 算已核验有效。",
+    "MANUAL_ONCE 的数据源（增值电信 7 位码、企业信用极验点选）在聚合中默认跳过，skipped 里说明原因。"
+  ]
+}

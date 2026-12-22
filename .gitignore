@@ -1,0 +1,86 @@
+# 运行时数据：SQLite、证据归档、失败的验证码图对
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# 前端
+node_modules/
+dist/
+.vite/
+*.local
+
+# 环境与密钥
+.env
+.env.*
+config.local.yml
+
+# 侦察/调试临时目录
+.tmp*/
+*.log
+logs/
+
+# 编辑器
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 前端证据截图（体积大，留在本地）
+apps/web/shots/
+
+# 代理侦察与临时证据目录
+.probe/
+data/tmp*/
+*.db
+*.db-journal
+
+# 构建产物
+apps/web/dist/
+
+# 本地 E2E 与安装运行产物
+.e2e/
+.qualiquery-installed.json
+data/qualiquery.pid
+logs/
+
+# Desktop packager work files
+/build/
+/qualiquery-server.spec
+
+# 用户本地配置（含代理/账号等）
+config.yml
+
+
+# 代理/临时脚本
+tmp_ref/
+.probe/
+
+
+# 打包/体积测算临时目录（只在本机出现，绝不要提交）
+/tmp_*/
+
+# 备份与临时导出
+config.yml.bak
+md_rel.txt
+*.bak
+
+
+# 本地临时导出 / 覆盖率
+.coverage
+htmlcov/
+*.md.tmp
+g1.json
+g2.md
+mr.json
+mr.md
+t2.md
+tq.json
+

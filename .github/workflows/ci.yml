@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: pytest (py${{ matrix.python }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          # mcp 是可选 extra，但 tests/test_mcp.py 覆盖它，CI 必须装上；
+          # 不装会在 collection 阶段 ModuleNotFoundError（首版发布踩过）。
+          pip install -e ".[dev,mcp]"
+      - name: tests
+        env:
+          PYTHONIOENCODING: utf-8
+        run: pytest -q --cov=qualiquery --cov-fail-under=60
+      - name: lint (ruff)
+        run: |
+          pip install ruff
+          ruff check src tests
+
+  frontend:
+    name: pnpm build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: install
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+      - name: build
+        working-directory: apps/web
+        run: pnpm build
+
+  docs-consistency:
+    name: 能力矩阵与代码一致
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - name: 重新生成矩阵并比对
+        run: |
+          python scripts/capability_matrix.py /tmp/CAPABILITY.md
+          diff -u docs/CAPABILITY.md /tmp/CAPABILITY.md || (
+            echo "::error::docs/CAPABILITY.md 与适配器声明不一致，请运行 python scripts/capability_matrix.py docs/CAPABILITY.md"
+            exit 1
+          )

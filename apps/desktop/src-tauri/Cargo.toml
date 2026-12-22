@@ -1,0 +1,40 @@
+[package]
+name = "qualiquery-desktop"
+version = "0.1.0"
+description = "QualiQuery desktop shell"
+authors = ["QualiQuery contributors"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# tray-icon / image-png / image-ico：托盘图标与「从字节还原图标」的兜底路径
+tauri = { version = "2", features = ["tray-icon", "image-png", "image-ico"] }
+tauri-plugin-shell = "2"
+# 开机自启：Windows 下写 HKCU\...\Run，参数固定带 --minimized（启动即进托盘）
+tauri-plugin-autostart = "2"
+# 单实例：第二次双击只把已有窗口拉到前台，不再起一个后端
+tauri-plugin-single-instance = "2"
+# 托盘菜单「复制本地地址」
+tauri-plugin-clipboard-manager = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# ---------------------------------------------------------------------------
+# 发布构建：安装包体积优先
+# ---------------------------------------------------------------------------
+# Tauri 壳本身是 10MB 量级的 Rust exe，默认 release 配置留给调试的余量不小。
+# 这几项对桌面壳没有任何功能影响（它不是热路径），实测能省下约 3MB。
+#   * lto + codegen-units=1：跨 crate 内联与死代码消除
+#   * opt-level="s"：按体积优化，壳层不需要速度
+#   * panic="abort"：去掉 unwind 表
+#   * strip=true：MSVC 产物不背调试符号
+# 注意：panic=abort 之后所有 panic 直接终止进程，不产生 unwind——
+# 对壳层是可接受的（进程崩了托盘也跟着退出，sidecar 有 kill_on_drop 兜底）。
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
