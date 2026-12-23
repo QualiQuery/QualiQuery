@@ -10,10 +10,10 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from qualiquery.core.security import is_hashed
 
@@ -164,6 +164,31 @@ class BehaviorCfg(BaseModel):
     autostart: bool = False
 
 
+class UpdateCfg(BaseModel):
+    """桌面客户端自动更新（server profile 下前端不渲染这一分组）。
+
+    - ``auto_check``：启动后是否自动检查一次更新（只提示，不静默安装）。
+    - ``channel``：发行通道；当前只发布稳定版，保留字段为后续 beta 通道用。
+    - ``mirror``：更新源选择。``auto`` 直连优先，失败后依次尝试实测可用的 GitHub 加速镜像。
+    - ``endpoint``：自定义 updater 清单地址（完整 URL，https）；非空时完全覆盖内置源。
+    """
+
+    auto_check: bool = True
+    channel: Literal["stable"] = "stable"
+    mirror: Literal["auto", "direct", "ghproxy.net", "gh-proxy.com"] = "auto"
+    endpoint: str = ""
+
+    @field_validator("endpoint")
+    @classmethod
+    def _validate_endpoint(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            return ""
+        if len(cleaned) > 500 or not cleaned.lower().startswith("https://"):
+            raise ValueError("update.endpoint 必须为空，或是以 https:// 开头的更新清单 URL（≤500 字符）")
+        return cleaned
+
+
 class LogCfg(BaseModel):
     dir: str = "logs"
     file_head: str = "qualiquery"
@@ -206,6 +231,7 @@ class CacheCfg(BaseModel):
 class AppConfig(BaseModel):
     system: SystemCfg = Field(default_factory=SystemCfg)
     behavior: BehaviorCfg = Field(default_factory=BehaviorCfg)
+    update: UpdateCfg = Field(default_factory=UpdateCfg)
     captcha: CaptchaCfg = Field(default_factory=CaptchaCfg)
     proxy: ProxyCfg = Field(default_factory=ProxyCfg)
     risk_avoidance: RiskCfg = Field(default_factory=RiskCfg)

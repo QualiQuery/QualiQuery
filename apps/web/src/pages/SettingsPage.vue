@@ -15,6 +15,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import AdvancedJsonDrawer from '@/components/settings/AdvancedJsonDrawer.vue'
 import AppearanceSection from '@/components/settings/AppearanceSection.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
+import UpdateSection from '@/components/settings/UpdateSection.vue'
 import { collectChangedPaths, countUnder } from '@/components/settings/diff'
 import { CONFIG_GROUPS, EXTRA_GROUP_LABELS } from '@/utils/config'
 
@@ -54,7 +55,7 @@ const desktopProfile = computed(() => profile.value === 'desktop')
 /** 桌面端不渲染的 system 字段：监听这一层已经不归用户管 */
 const DESKTOP_HIDDEN_PATHS = ['system.host', 'system.port', 'system.web_ui']
 /** 只在桌面客户端存在的分组（托盘 / 开机自启），服务端 profile 下整块不出现 */
-const DESKTOP_ONLY_SECTIONS = new Set(['behavior'])
+const DESKTOP_ONLY_SECTIONS = new Set(['behavior', 'update'])
 
 /** 桌面端「系统」tab 顶上的一句说明：解释这三项为什么不见了 */
 const SYSTEM_DESKTOP_NOTE =
@@ -68,6 +69,7 @@ const SYSTEM_DESKTOP_DESC = 'HTTP 超时与并发上限（桌面端固定监听�
 /** 后端没有 CONFIG_GROUPS 元数据的分组，在这里补中文名（顺序仍由 sections 决定） */
 const SECTION_LABELS: Record<string, { label: string; desc: string }> = {
   behavior: { label: '启动', desc: '关闭窗口的行为与开机自启，由桌面客户端壳层执行' },
+  update: { label: '自动更新', desc: '检查并安装新版桌面客户端；支持 GitHub 直连与加速镜像回退' },
 }
 
 const activeTab = ref('appearance')
@@ -100,6 +102,7 @@ function syncTabsPadding(): void {
 const SHORT_LABELS: Record<string, string> = {
   system: '系统',
   behavior: '启动',
+  update: '更新',
   captcha: '验证码',
   proxy: '代理',
   risk_avoidance: '风控',
@@ -399,6 +402,12 @@ onBeforeUnmount(() => {
 
             <!-- 运行日志属于「日志」tab：不再挂在页面底部当独立卡片 -->
             <log-console v-if="section.key === 'log'" class="settings-log" />
+
+            <!-- 更新 tab：上面是配置字段（自动检查/通道/镜像/自定义清单），下面是检查/下载/安装/探测 -->
+            <update-section
+              v-if="desktopProfile && section.key === 'update'"
+              :config="sectionValue('update')"
+            />
           </n-tab-pane>
         </n-tabs>
       </n-card>

@@ -1,7 +1,7 @@
 {
   "name": "qualiquery-web",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "QualiQuery 前端 SPA：资质证照一站式聚合查询",
   "scripts": {
@@ -11,6 +11,7 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "@vicons/ionicons5": "^0.13.0",
     "naive-ui": "^2.45.3",
     "pinia": "^3.0.4",

@@ -2,10 +2,53 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义参考 SemVer。
 
+## [0.1.1] — 2026-12-23
+
+新增桌面端**自动更新**与**GitHub 加速镜像回退**；修复文档数字漂移。`pytest -q` **351 passed**
+（新增 12 项更新器相关测试）。
+
+### 新增
+
+- **桌面自动更新**（Windows NSIS，v0.1.1 起）：接入 `tauri-plugin-updater 2.14.1` 与
+  `tauri-plugin-process 2.4.0`。设置页新增「更新」tab：显示当前版本，**检查更新 → 下载更新 →
+  立即安装并重启**，并显示下载进度与验签状态；启动时按 `update.auto_check` 自动检查一次，
+  发现新版只通知，不静默安装。
+- **更新包验签**：minisign 公私钥对（私钥在仓库外，公钥写入 `tauri.conf.json → plugins.updater.pubkey`）；
+  `createUpdaterArtifacts: true`，安装前由 updater 用内嵌公钥校验安装包签名，校验失败拒绝安装。
+- **GitHub 加速镜像回退**：默认 `mirror: auto` 先试 GitHub 直连，再依次回退到 2026-12-23 实测可用的
+  `ghproxy.net`、`gh-proxy.com`；每个镜像有专属清单 `latest-<slug>.json`（安装包 URL 同前缀）。
+  每个候选均验签；「探测可用更新源」可随时复测。
+- **`update` 配置分组**：`auto_check` / `channel`（仅 stable）/ `mirror`
+  （`auto` | `direct` | `ghproxy.net` | `gh-proxy.com`）/ `endpoint`（自定义 https 清单，覆盖内置源）。
+  `GET/PUT /api/config` 可读写，非法值被 pydantic 拒绝。
+- **`scripts/make-latest-json.py`**：从安装包与 `.exe.sig` 生成 `latest.json`、镜像专属清单，
+  校验 `SHA256SUMS.txt`；自带 12 条测试覆盖（`tests/test_update_config.py`）。
+- **`docs/UPDATE.md`**：机制、配置、镜像实测、清单格式、签名密钥保管与发布步骤。
+
+### 修正
+
+- `README.md`：MCP 工具数「四个」→ 五个；Docker/安装包缺浏览器内核的口径由「两个」改为实际三个
+  （药监局 NMPA、海关、专利，需源码 `pip install -e ".[browser]"`）。
+- `docs/MCP.md`、`server.json`：清理已删除的企业信用信息口径残留（示例与 `MANUAL_ONCE` 说明）。
+- `CHANGELOG.md` 0.1.0 条目、`docs/PACKAGING.md`、`docs/release-readiness.md`、`docs/LAUNCH.md`、
+  `docs/PUBLISH.md`、`docs/INSTALL-CHECKLIST.md`：版本、测试数、体积统一到实测值。
+- 版本号 0.1.0 → **0.1.1**（pyproject / `__version__` / server.json / 桌面与 Web 包 / tauri.conf）。
+- **重打 sidecar 的 SSL 缺失**：换新 `.venv` 后 PyInstaller 曾漏带 `libssl-3-x64.dll` / `libcrypto-3-x64.dll`
+  （启动 `_ssl` ImportError）；用 conda Python 并把其 `DLLs` / `Library\\bin` 放进 PATH 重建，冻结产物
+  的 `--help`、`/api/health`、`/api/config` 冒烟均通过（`docs/PACKAGING.md` §10）。
+- 最终安装包 **27,378,268 B / 26.11 MiB**，SHA256 `E8804C7252F2CC8E38AB6635EA58D66B9EA0185F769FD24CF2175DD251D52138`。
+
+### 已知限制
+
+- **v0.1.0 没有更新器**：0.1.0 用户需手动安装一次 v0.1.1；之后的版本才能走应用内自动更新。
+- 自动更新目前只覆盖 Windows 安装包；`channel` 仅 stable；不自带增量更新（每次下载完整安装包）。
+- 更新器签名不等于 Windows 代码签名：SmartScreen 提示可能依旧。
+- 镜像可达性随地区与时间变化，以客户端「探测可用更新源」的实时结果为准。
+
 ## [0.1.0] — 2026-12-22
 
-首个可发布版本。**9 家机构 / 22 个查询口径 / 23 个数据源**，其中 21 个口径可用
-（20 个全自动、18 个实时）；`pytest -q` 340 passed。
+首个可发布版本。**9 家机构 / 21 个查询口径 / 22 个渠道行**，其中 20 个口径可用
+（20 个全自动、17 个实时）；发布时 `pytest -q` 339 passed（能力数字以 `docs/CAPABILITY.md` 为准）。
 
 ### 新增
 
@@ -58,4 +101,5 @@
   海关/广电为索引快照，需 `qualiquery index` 增量刷新。
 - `uvx` 分发未提供。
 
-[0.1.0]: https://github.com/OWNER/qualiquery/releases/tag/v0.1.0
+[0.1.1]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.1
+[0.1.0]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.0

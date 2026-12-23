@@ -11,6 +11,8 @@ $env:PYTHONPATH = 'E:\QualiQuery\src'
 | 脚本 | 用途 |
 | --- | --- |
 | `capability_matrix.py [out.md]` | 生成能力矩阵（部门 / 口径 / 渠道 × 自动 / 实时 / 验证码）。`[out.md]` 省略则打印。 |
+| `make-latest-json.py --version 0.1.1 [--notes-file …]` | 生成 Tauri updater 清单：`latest.json` + 各加速镜像专属清单；核对 `SHA256SUMS.txt`。见 `docs/UPDATE.md`。 |
+| `desktop-build.ps1 [-Bundles nsis]` | 打桌面安装包（PyInstaller sidecar → Tauri → NSIS）。带 `TAURI_SIGNING_PRIVATE_KEY` 时输出 `.exe.sig`。 |
 | `field_coverage.py [out.md]` | 对 22 个「口径 × 渠道」发真实查询，记录 ok / 耗时 / 条数，并按 `/api/schema` 逐列统计解析率。**空列 = 列定义的字段路径写错了**。 |
 | `shot.py <url> <out.png> [--wait 2500] [--full] [--click "text=系统"] [--timeout 45]` | 稳定截图。 |
 

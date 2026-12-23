@@ -1,6 +1,6 @@
 [package]
 name = "qualiquery-desktop"
-version = "0.1.0"
+version = "0.1.1"
 description = "QualiQuery desktop shell"
 authors = ["QualiQuery contributors"]
 edition = "2021"
@@ -18,8 +18,12 @@ tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 # 托盘菜单「复制本地地址」
 tauri-plugin-clipboard-manager = "2"
+# 自动更新：更新包验签（公钥在 tauri.conf.json）、镜像源回退由 update.rs 驱动
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+url = "2"
 
 # ---------------------------------------------------------------------------
 # 发布构建：安装包体积优先

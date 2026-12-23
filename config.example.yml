@@ -46,6 +46,11 @@ risk_avoidance:
   - bmapp
   - bkapp
   prohibit_suffix: []
+update:
+  auto_check: true
+  channel: stable
+  mirror: auto
+  endpoint: ''
 log:
   dir: logs
   file_head: qualiquery

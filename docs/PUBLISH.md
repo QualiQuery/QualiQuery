@@ -1,89 +1,127 @@
-# 发布操作清单（0.1.0）
+# 发布操作清单（0.1.1）
 
-> 目标：把第一版推上 GitHub，并让首页在 10 秒内说得清「这是什么、给谁用、怎么装」。
-> 当前状态：代码与文档已冻结，`E:\QualiQuery-release` 是干净的单提交仓库（300 文件，`.git` 3.5 MB）。
+> 状态（2026-12-23）：v0.1.1 代码与产物已在开发仓 `E:\QualiQuery` 完成本地验证，
+> **尚未提交、尚未推送到公开仓**。公开 `main` 仍是 `80b8d79`（v0.1.0）。
+> 发布前最后的闸门：把通过验证的改动同步到 `E:\QualiQuery-release`，提交、打 `v0.1.1`、推送并创建 Release。
+> 首次自动更新的机制、签名与镜像见 [`UPDATE.md`](UPDATE.md)；安装包实测见 [`PACKAGING.md`](PACKAGING.md) §10。
 
 ---
 
 ## 0. 为什么有两个仓库
 
-| 目录 | 用途 | 大小 |
-| --- | --- | --- |
-| `E:\QualiQuery` | 开发仓库，**完整 41 次提交历史** | `.git` ≈ 398 MB（历史里塞过 PyInstaller 产物） |
-| `E:\QualiQuery-release` | **发布用**，单提交 + `v0.1.0` tag | 300 文件 / `.git` 3.5 MB |
-
-历史里的 `tmp_dist/`、`tmp_build/` 有 30+ MB 的 `qualiquery-server.exe` 与 `.pkg` blob。
-**不要直接推开发仓库**——第一次 `git push` 会把 398 MB 推上去，且之后改不回来（除非 force-push 并通知所有已 clone 的人）。
-
-## 1. 填仓库地址
-
-```powershell
-cd E:\QualiQuery-release
-python scripts/set-repo-url.py https://github.com/<你的账号>/<仓库名>
-git diff        # 只会改 server.json 的 homepage / repository.url
-git add -A; git commit -m "chore: 填写仓库地址"
-```
-
-## 2. 建空仓库并推送
-
-在 GitHub 上新建仓库（**不勾** README / .gitignore / LICENSE，因为这里已经有了），然后：
-
-```powershell
-cd E:\QualiQuery-release
-git remote add origin https://github.com/<你的账号>/<仓库名>.git
-git push -u origin main
-git push origin v0.1.0
-```
-
-推完检查：仓库首页应该渲染 README 的 demo.gif；Actions 里 CI 自动跑起来（pytest + ruff + 前端构建 + 能力矩阵校验）。
-
-## 3. 发 Release
-
-1. GitHub → Releases → **Draft a new release**
-2. Tag 选已有 `v0.1.0`
-3. 标题：`QualiQuery 0.1.0`
-4. 正文：直接复制 [`docs/RELEASE-NOTES-0.1.0.md`](RELEASE-NOTES-0.1.0.md) 全文
-5. 上传 Assets：
-   - `QualiQuery_0.1.0_x64-setup.exe`（25.5 MB，从 `apps/desktop/src-tauri/target/release/bundle/nsis/` 取）
-   - `SHA256SUMS.txt`
-6. 勾选 `Set as the latest release` → Publish
-
-**发布前必须确认**：exe 的 SHA256 与 `SHA256SUMS.txt`、Release 正文里写的一致。
-不一致说明包是旧代码打的，别发。
-
-## 4. 仓库设置（都是免费且值得做的）
-
-| 位置 | 设置 |
+| 目录 | 用途 |
 | --- | --- |
-| Settings → General → Features | 勾 Issues、Discussions（收反馈用） |
-| Settings → General → Social preview | 传一张 1280×640 的截图（用 `docs/screenshots/entity/real-03-result.png` 裁） |
-| Settings → Topics | `china` `gov-data` `compliance` `fastapi` `vue` `mcp` `due-diligence` `osint`（挑 8–10 个） |
-| Settings → Branches | `main` 保护：要求 CI 通过才能合并 |
-| About | 填 Description + 勾 Topics，链接 Website 留空 |
+| `E:\QualiQuery` | 开发仓库，完整开发历史（历史里有 PyInstaller 大产物，`.git` 约 400 MB）；**不要直接推送** |
+| `E:\QualiQuery-release` | **对外发布唯一的入口**；`origin=https://github.com/QualiQuery/QualiQuery.git`，干净线性历史（v0.1.0 时 4 个提交 / 321 文件 / `.git` 4.2 MB） |
+
+- 开发仓 HEAD 是 `7ecdacc`（v0.1.0 发布内容）；公开仓 `main` 是 `80b8d79`（同样的树内容，重新提交的干净历史）。**二者 hash 不同、不会自动同步**。
+- 每次改动只能通过 `git -C E:\QualiQuery-release` 提交并推送。不要把开发仓的 `.git`、历史或本地 `v0.1.0` tag（指向旧构建 `5fa1daf`）带去发布。
+- 发布仓库文件行尾是 LF（开发仓部分文件是 CRLF），同步时按内容归一化，避免整文件行尾噪音。
+- `.gitignore` 排除 `config.yml`、`data/`、`.probe/`、`logs/`、`target/`、`node_modules/`、`dist/`、`*.sig` 之外的私钥等——不要 `git add -f` 这些。
+
+## 1. 发布前验证（2026-12-23 已做）
+
+在开发仓，使用 Python 3.11（`E:\ProgramData\Miniconda3\envs\qualiquery\python.exe`；PATH 上的 `python` 是 3.9，**不能用**）：
+
+```powershell
+$py = 'E:\ProgramData\Miniconda3\envs\qualiquery\python.exe'
+& $py -m pytest -q                 # 351 passed
+& $py -m ruff check src tests scripts/make-latest-json.py   # All checks passed
+pnpm --dir apps/web build          # vue-tsc + vite build, exit 0
+& $py scripts\capability_matrix.py .tmp\CAP-012.md   # 与 docs/CAPABILITY.md 逐字节一致
+```
+
+> 本机 `pytest` 与 Vite 在受限沙箱里会因临时目录/子进程 EPERM 出错；用正常权限执行。不要用错误计数当基线。
+
+**打包（仅 NSIS）：**
+
+```powershell
+# 先把 conda 的 DLL 目录放进 PATH，再让 conda Python 安装 PyInstaller 后构建 sidecar
+# （详见 PACKAGING.md §10「踩坑记录」；否则 _ssl 缺 libssl/libcrypto，启动即失败）
+$env:PATH = 'E:\ProgramData\Miniconda3\envs\qualiquery;E:\ProgramData\Miniconda3\envs\qualiquery\DLLs;E:\ProgramData\Miniconda3\envs\qualiquery\Library\bin;' + $env:PATH
+& $py -m PyInstaller scripts\qualiquery-server.spec --clean --noconfirm
+# 用 conda 环境重建后，复制到 Tauri externalBin 与 target 对应位置，再执行：
+#   scripts\desktop-build.ps1 -SkipPythonBuild -SkipWebInstall -Bundles nsis
+# 设置 TAURI_SIGNING_PRIVATE_KEY=<仓库外私钥路径>；RUSTUP_HOME/CARGO_HOME 按本机实际。
+```
+
+**打包后必验（不可只看构建 exit 0）：**
+
+- `dist\qualiquery-server.exe` 或 `target\release\qualiquery-server.exe` 用独立空 `QUALIQUERY_HOME` 启动 `--help` / `/api/health`，确认返回 `version=0.1.1`；见 `PACKAGING.md` §10。
+- `SHA256SUMS.txt` 的哈希 = 安装包实际哈希；`dist\update\latest*.json` 的 `sha256` 与其一致；`.sig` 与 `make-latest-json.py` 产出一致。
+- 安装包 fail-safe：**签名、清单、配置接口通过 ≠ 安装/升级/卸载已验收**（见 §6）。
+
+## 2. 同步到发布仓并提交
+
+工作区外的 `HANDOFF-DSH-20261223.md`、本机私有目录、tmp 构建垃圾不要同步。应当同步的是开发仓 `git status` 里除 `HANDOFF-DSH-20261223.md` 与 `pip-build-*` 之外的所有改动和新增文件（v0.1.1 共 39 个路径，以 `git status` 为准）：
+
+- 版本号：`pyproject.toml`、`src/qualiquery/__init__.py`、`server.json`、`apps/web/package.json`、`apps/desktop/package.json`、`apps/desktop/src-tauri/tauri.conf.json`、`Cargo.toml`、`Cargo.lock`
+- 更新器：`apps/desktop/src-tauri/src/main.rs`、`src/update.rs`、`capabilities/default.json`、`scripts/desktop-build.ps1`、`apps/web/src/components/settings/UpdateSection.vue`、`apps/web/src/utils/desktopUpdate.ts`、`apps/web/src/pages/SettingsPage.vue`、`apps/web/src/layouts/DefaultLayout.vue`、`apps/web/src/utils/config.ts`、`apps/web/package.json` + `pnpm-lock.yaml`
+- 后端：`src/qualiquery/core/config.py`、`src/qualiquery/api/routes_meta.py`、`config.example.yml`
+- 脚本/测试：`scripts/make-latest-json.py`、`tests/test_update_config.py`、`scripts/README.md`
+- 文档：`README.md`、`README.en.md`、`CHANGELOG.md`、`docs/UPDATE.md`、`docs/RELEASE-NOTES-0.1.1.md`、`docs/PACKAGING.md`、`docs/PUBLISH.md`、`docs/release-readiness.md`、`docs/LAUNCH.md`、`docs/INSTALL-CHECKLIST.md`、`docs/DESIGN.md`、`docs/MCP.md`、`server.json`、`SHA256SUMS.txt`、`.github/workflows/desktop-release.yml`、`apps/desktop/README.md`
+
+同步后在发布仓复核：
+
+```powershell
+git -C E:\QualiQuery-release status --short
+# 不应出现 config.yml / data / .probe / target / node_modules / *.key / *.bak
+git -C E:\QualiQuery-release diff --stat
+git -C E:\QualiQuery-release diff --check
+```
+
+提交并打 tag（**仅在检查通过后**）：
+
+```powershell
+git -C E:\QualiQuery-release add -A
+git -C E:\QualiQuery-release commit -m "release: QualiQuery 0.1.1 — 桌面自动更新与 GitHub 镜像回退"
+git -C E:\QualiQuery-release tag -a v0.1.1 -m "QualiQuery 0.1.1"
+git -C E:\QualiQuery-release push origin main
+git -C E:\QualiQuery-release push origin v0.1.1
+```
+
+## 3. 打 Release 并上传资产
+
+GitHub → Releases → **Draft a new release** → 选择已有 tag `v0.1.1`，标题 `QualiQuery 0.1.1`，正文复制 [`RELEASE-NOTES-0.1.1.md`](RELEASE-NOTES-0.1.1.md)。上传 assets：
+
+| 文件 | 来源 | 必需 |
+| --- | --- | --- |
+| `QualiQuery_0.1.1_x64-setup.exe` | `apps/desktop/src-tauri/target/release/bundle/nsis/` | 是 |
+| `QualiQuery_0.1.1_x64-setup.exe.sig` | 同目录 | 是（updater 验签） |
+| `latest.json` | `dist/update/` | 是（直连清单） |
+| `latest-ghproxy-net.json` | `dist/update/` | 是（ghproxy.net 专属清单） |
+| `latest-gh-proxy-com.json` | `dist/update/` | 是（gh-proxy.com 专属清单） |
+| `SHA256SUMS.txt` | 仓库根 | 是 |
+
+勾选 **Set as the latest release** → Publish。**不要覆盖 / 删除 v0.1.0 的 Release 与资产**。三条 `latest*.json` 与 `.sig`、安装包必须出自同一次构建；发布前用 `scripts/make-latest-json.py --version 0.1.1` 重新生成并比对。
+
+发布后验证：
+
+1. 浏览器打开 `https://github.com/QualiQuery/QualiQuery/releases/latest/download/latest.json`，确认 `version=0.1.1` 且 `platforms.windows-x86_64-nsis` 有 `url/signature`；
+2. 打开直连 URL、两个镜像 URL，核对下载到的文件 SHA256 = `E8804C72…D52138`（镜像结果随网络波动，可用客户端「探测可用更新源」复测）；
+3. 在 v0.1.1 客户端的「设置 → 更新」点检查更新，应提示已是最新；`/api/health` 的 version 应为 0.1.1；
+4. 安装 v0.1.0 的旧客户端仍指向旧版本，不自动升级（v0.1.0 没有更新器），发布说明要明确请用户手动安装一次 v0.1.1。
+
+## 4. 仓库设置（v0.1.0 已做，保留）
+
+- Issues / Discussions 已开；Topics：`china` `gov-data` `compliance` `fastapi` `vue` `mcp` `due-diligence` `osint`；Social preview：`docs/brand/social-preview.png`。
+- 分支保护：要求 CI 通过再合并；`ci.yml` 会跑 pytest 3.11/3.12、ruff、前端构建、能力矩阵一致性。
 
 ## 5. 发布帖（比代码更影响传播）
 
-`docs/LAUNCH.md` 里已有骨架。发布帖的关键是**第一屏不要写免责声明**，先给结论：
+`docs/LAUNCH.md` 有骨架。第一屏先给结论：一句话（输入公司名/域名 → 带时间戳与证据链的资质矩阵）、硬数字（9 部门 / 21 口径 / 22 渠道行；20/21 口径可用；v0.1.1 安装包 26.11 MiB；351 测试）、一张真实结果图；再讲边界与更新器（v0.1.1 起可应用内更新，含 GitHub 加速镜像回退）。不要写未测过的数字或把“已实现更新器”写成“已完成全套升级验收”。
 
-- 一句话是什么：输入公司名，输出一张带时间戳和证据链的资质矩阵
-- 一个硬数字：21 个口径、20 个可用、25.5 MB 安装包、337 测试
-- 一张真实结果图（不是架构图）
-- 明确的边界：三个口径要浏览器、软著未接入、查不到 ≠ 没有
-- 诚实的技术细节：瑞数为什么没逆（有独立报告），比"全都支持"更让人信
-
-发布顺序建议：GitHub Release → 即刻/知乎（技术向长文）→ V2EX（`/go/create`，标题别夸张）→ 少数派（如果要，一周后）。
+发布顺序建议：GitHub Release → 即刻/知乎 → V2EX → 少数派（可选）。
 
 ## 6. 发布后 72 小时
 
-盯这三类 issue：
+盯三类 issue：某口径查不到（先跑 `scripts/field_coverage.py` / 看是否源站改版）；Windows 装不上或杀软报错（未 Authenticode 签名，给 SHA256）；是否支持某省（roadmap，指 `docs/DESIGN.md`）。
 
-1. **「某个口径查不到」**——大概率源站改版，不是安装问题。先跑 `python scripts/field_coverage.py` 看当前可用率。
-2. **「Windows 装不上 / 被杀软报毒」**——未签名 exe 的常见问题，回复里给 SHA256 与 VirusTotal 链接。
-3. **「能不能加 XX 省」**——是 roadmap，不是 bug，指到 `docs/DESIGN.md` 的覆盖边界。
+## 7. 仍未做（诚实清单）
 
-## 7. 仍未做（诚实清单，别在发布帖里说成已完成）
-
-- 安装包未在干净 Windows 虚拟机上验「安装 → 升级 → 卸载」，清单在 [`INSTALL-CHECKLIST.md`](INSTALL-CHECKLIST.md)
-- 三个口径需要浏览器内核（源码 `pip install -e ".[browser]"` 可用，安装包与 Docker 不内置）
-- 软著查询未接入（源站整站维护）
-- 增值电信实时查询需人工输 7 位码
+- 干净 Windows 虚拟机的「安装 → 升级 → 卸载」验收未做，见 [`INSTALL-CHECKLIST.md`](INSTALL-CHECKLIST.md)。
+- v0.1.1 自动更新只验证了签名、清单、配置与冻结 sidecar；真实旧版→新版的 NSIS `/UPDATE` 自动升级待下一版发布实测（v0.1.0 没有更新器，不能作为起点）。v0.1.1 还要在 Windows 上实测“检查更新 → 下载 → 安装”。
+- 安装包未做 Windows Authenticode 代码签名，SmartScreen 提示可能仍在。
+- 三个口径需浏览器内核（源码 `pip install -e ".[browser]"` 可用；安装包与 Docker 不内置）。
+- 软著未接入；增值电信实时查询需人工 7 位码。
+- v0.1.1 的整包尚未在发布仓提交/推送；若你看到本文件说“已发布”，请以 GitHub 实际显示为准。

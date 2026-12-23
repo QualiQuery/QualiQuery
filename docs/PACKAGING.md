@@ -1,17 +1,23 @@
 # 安装包体积账本与打包说明（PACKAGING）
 
 > 目标：把 Windows 一键安装包从 **44.6 MiB 压到 ≤30 MB**，且功能与测试不回退。
-> 结论：**达成**。`setup.exe` = **26,814,417 字节（25.57 MiB）**，比基线小 **19,975,788 字节（−42.7%）**，
-> `pytest tests -q` = **339 passed**（2026-12-22 18:15 实测；含新增的图标一致性测试）。
+> 结论：**达成**。当前 v0.1.1 安装包 = **27,378,268 字节（26.11 MiB）**，`pytest -q` = **351 passed**
+> （2026-12-23 实测）。打包后 sidecar 的更新配置接口已实测见 §10。
+>
+> **口径**：§1–§9 记录的是 2026-12-22 的 v0.1.0 实测账本（当时 `setup.exe` 26,814,417 B /
+> 25.57 MiB，`pytest` 339 passed）；保留下来用于说明体积来源与排除依据。**当前发布的 v0.1.1
+> 数据以本页顶部和 §10 为准**。
 
-验收用的就是这一份产物：
+## v0.1.1 当前产物（2026-12-23 23:08 实测）
 
 ```
-apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.0_x64-setup.exe
-  26,814,417 B  /  25.57 MiB   （2026-12-22 18:22）
-  SHA256  5897FD65E88AEB137E1BE71B89CB1BCBCAFC7759FF5BD21F0D9047E73DC5E375
+apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.1_x64-setup.exe
+  27,378,268 B  /  26.11 MiB   （2026-12-23 23:08 +08）
+  SHA256  E8804C7252F2CC8E38AB6635EA58D66B9EA0185F769FD24CF2175DD251D52138
+  SHA256SUMS.txt 与安装包、updater 清单三方一致
 ```
 
+同目录的 `.exe.sig` 是 Tauri updater 签名（内嵌公钥见 `tauri.conf.json → plugins.updater.pubkey`）。
 构建产物不入库（`.gitignore` 已覆盖 `dist/`、`/build/`、`target/`）。
 
 ---
@@ -241,7 +247,7 @@ QUALIQUERY_WEB_DIST=$PWD/apps/web/dist qualiquery serve --host 0.0.0.0 --port 80
 ## 6. 复现与验收
 
 ```powershell
-# 1) 单测（299 个）
+# 1) 单测（351 个）
 python -m pytest tests -q
 
 # 2) 前端构建必须 exit 0
@@ -253,7 +259,7 @@ python -m PyInstaller scripts\qualiquery-server.spec --noconfirm
 
 # 4) 安装包
 scripts\desktop-build.ps1 -Bundles nsis
-(Get-Item apps\desktop\src-tauri\target\release\bundle\nsis\QualiQuery_0.1.0_x64-setup.exe).Length
+(Get-Item apps\desktop\src-tauri\target\release\bundle\nsis\QualiQuery_0.1.1_x64-setup.exe).Length
 ```
 
 冻结产物的可用性验证（每次出包都要做，直接对**要进安装包的那份二进制**跑）。
@@ -422,7 +428,15 @@ Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 
 ## 9. 发布校验与「能不能复现同一 SHA」
 
-本次 Release 附件（唯一权威值，以文件实测为准）：
+当前 v0.1.1 发布附件（唯一权威值，以文件实测为准）：
+
+```
+QualiQuery_0.1.1_x64-setup.exe
+27,378,268 B / 26.11 MiB
+SHA256  E8804C7252F2CC8E38AB6635EA58D66B9EA0185F769FD24CF2175DD251D52138
+```
+
+历史 v0.1.0 附件（已公开，不覆盖）：
 
 ```
 QualiQuery_0.1.0_x64-setup.exe
@@ -433,6 +447,31 @@ SHA256  5897FD65E88AEB137E1BE71B89CB1BCBCAFC7759FF5BD21F0D9047E73DC5E375
 ```powershell
 Get-FileHash .\QualiQuery_0.1.0_x64-setup.exe -Algorithm SHA256   # 对照上面的值
 ```
+
+## 10. v0.1.1 增量：自动更新与重新打包实测（2026-12-23）
+
+- 版本 0.1.0 → **0.1.1**；新增 `tauri-plugin-updater 2.14.1`、`tauri-plugin-process 2.4.0`，
+  `bundle.createUpdaterArtifacts = true`；Tauri 壳 6,729,216 B（0.1.0 为 4,988,928 B），
+  sidecar `qualiquery-server.exe` 24,952,801 B，NSIS 安装包 **27,378,268 B / 26.11 MiB**
+  （比 v0.1.0 的 26,814,417 B 多 563,851 B / +2.1%，增量来自 updater 插件与前端更新页）。
+- `SHA256SUMS.txt` = `E8804C7252F2CC8E38AB6635EA58D66B9EA0185F769FD24CF2175DD251D52138  QualiQuery_0.1.1_x64-setup.exe`。
+- `.exe.sig` 440 字符的 base64 签名已由独立 Ed25519 脚本验证：文件签名 OK、trusted comment OK、
+  篡改 1 字节后验证失败（`FILE_SIGNATURE_OK` / `TRUSTED_COMMENT_SIGNATURE_OK` / `TAMPER_REJECTED_OK`）。
+- 三个 updater 清单 `dist/update/latest.json`、`latest-ghproxy-net.json`、`latest-gh-proxy-com.json`
+  由 `scripts/make-latest-json.py --version 0.1.1` 生成，`sha256` 字段与 `SHA256SUMS.txt` 一致；
+  直连/镜像 URL 前缀见 `docs/UPDATE.md` §3–§4。
+- **打包后 sidecar 冒烟（2026-12-23 23:08）**：用独立空 `QUALIQUERY_HOME` 启动冻结的
+  `target/release/qualiquery-server.exe`，`/api/health` 返回 `{"status":"ok","version":"0.1.1","sources":12}`；
+  `/api/config` 的 `profile=desktop`、`editable` 含 `update`，默认
+  `{auto_check:true, channel:stable, mirror:auto, endpoint:""}`；`PUT /api/config` 可改
+  `auto_check=false, mirror=ghproxy.net` 并回读生效；非法 `mirror=evil.example` 返回 400；`/` 返回 200。
+- **踩坑记录**：第一版（19:39 产出的 21,210,488 B sidecar）在新建 `.venv` 后没有带入 OpenSSL
+  `libssl-3-x64.dll` / `libcrypto-3-x64.dll`（PyInstaller 日志只有 4 条 "Library not found"），
+  启动时报 `ImportError: DLL load failed while importing _ssl`。改为把 conda 环境的
+  `DLLs` / `Library\bin` 放进 `PATH` 重建后，sidecar 24,952,801 B，`--help` 与 HTTP 冒烟均通过。
+  因此**每次重打 sidecar 后必须跑一次冻结产物的 `/api/health` 或 `--help`**，不能只看 PyInstaller exit 0。
+- 未验证仍是同一张清单：干净 Windows VM 的安装/升级/卸载；v0.1.1 首发后下一版的真实
+  「旧版 → 新版」 updater 全链路（本版只验证签名与清单，不制造假升级）。
 
 > ⚠️ **不要承诺「重新构建能得到同一个 SHA256」。** 实测同一棵树连续两次 PyInstaller
 > onefile 出包，字节就不同（24,952,278 / 24,953,180；加 `PYTHONHASHSEED=0` 后尺寸稳定在

@@ -4,7 +4,10 @@
 > 本机只能验证「产物存在 + 打包内 sidecar 行为」，安装/升级/卸载必须另测——这不是形式主义：
 > NSIS 安装器的路径、快捷方式、WebView2 依赖与卸载残留，只有真装一遍才知道。
 
-产物：`QualiQuery_0.1.0_x64-setup.exe`（26,772,209 B / SHA256 `C2BAEDA7…C76461`）
+产物：`QualiQuery_0.1.1_x64-setup.exe`（27,378,268 B / 26.11 MiB；SHA256 `E8804C7252F2CC8E38AB6635EA58D66B9EA0185F769FD24CF2175DD251D52138`）
+
+> 状态（2026-12-23）：本清单**尚未在干净 Windows 虚拟机执行**。下文的 v0.1.1 产物只做过本机
+> 签名校验、清单校验与冻结 sidecar 冒烟；安装、升级、卸载、WebView2、自启、卸载残留全部待勾选。
 
 ---
 
@@ -19,8 +22,8 @@
 
 ```powershell
 # 校验安装包（应与发布页一致）
-Get-FileHash .\QualiQuery_0.1.0_x64-setup.exe -Algorithm SHA256
-# C2BAEDA787BBF327388B27278631CE553D8B668DCD6D9C572D3D2AA2C5C76461
+Get-FileHash .\QualiQuery_0.1.1_x64-setup.exe -Algorithm SHA256
+# E8804C7252F2CC8E38AB6635EA58D66B9EA0185F769FD24CF2175DD251D52138
 ```
 
 ## 1. 安装
@@ -34,7 +37,7 @@ Get-FileHash .\QualiQuery_0.1.0_x64-setup.exe -Algorithm SHA256
 
 - [ ] 双击图标 → 3 秒内出现主窗口（首次可能稍慢，记录秒数：____）
 - [ ] 默认页是「一键全查」，不是空白页/报错页
-- [ ] 「12/13 个数据源」pill 有 tooltip 内容（不是空白）
+- [ ] 顶栏「12 个数据源」pill 有 tooltip 内容（不是空白；数字来自当前 `/api/health.sources`）
 - [ ] 托盘出现图标；右键菜单有「打开主窗口 / 复制本地地址 / 查看日志 / 退出」
 - [ ] 查一条 `baidu.com`：15–30s 内有结果；「未取到」区块列出了被拦截/需人工的口径
 
@@ -64,6 +67,8 @@ Get-FileHash .\QualiQuery_0.1.0_x64-setup.exe -Algorithm SHA256
 - [ ] 保留上一版安装，直接运行新版 `setup.exe`
 - [ ] 覆盖安装成功；**数据不丢**：历史记录（查询历史）仍在
 - [ ] 版本号更新（设置/关于或 `/api/health` 的 version）
+- [ ] 设置 →「更新」tab：显示当前版本 v0.1.1；「探测可用更新源」能列出 GitHub 直连与镜像结果
+- [ ] 未来版本：在「设置 → 更新」点「检查更新 → 下载更新 → 立即安装并重启」，确认验签与自动重启（v0.1.0 没有更新器，不能从 0.1.0 自动升级）
 
 ## 7. 卸载
 

@@ -15,6 +15,11 @@ export interface ConfigGroupMeta {
 /** 顺序 = 页面卡片顺序（常用在前，mcp 这种低频在后） */
 export const CONFIG_GROUPS: ConfigGroupMeta[] = [
   { key: 'system', label: '系统', desc: '监听地址、端口、HTTP 超时与并发上限' },
+  {
+    key: 'update',
+    label: '自动更新',
+    desc: '桌面客户端检查并安装新版本；GitHub 直连失败时回退到实测可用的加速镜像',
+  },
   { key: 'captcha', label: '验证码', desc: '求解器参数、重试次数、失败图留档' },
   { key: 'proxy', label: '代理', desc: '本地 IPv6 池、隧道代理、代理 API 三路来源' },
   { key: 'risk_avoidance', label: '风控与限速', desc: '允许的查询类型、禁止的后缀' },
@@ -30,6 +35,7 @@ export const EXTRA_GROUP_LABELS: Record<string, string> = {
   export: '导出',
   notify: '通知',
   ui: '界面',
+  update: '自动更新',
 }
 
 /** 点分路径 → 中文名。只覆盖已知字段，未知字段回落 key。 */
@@ -122,6 +128,11 @@ export const FIELD_LABELS: Record<string, string> = {
   'cache.evidence_keep_months': '证据保留（月）',
   'cache.enabled': '启用缓存',
   'cache.ttl_seconds': '缓存 TTL（秒）',
+
+  'update.auto_check': '启动后自动检查更新',
+  'update.channel': '更新通道',
+  'update.mirror': '更新源',
+  'update.endpoint': '自定义更新清单 URL',
 }
 
 /** 字段名的兜底文案：后端新增字段时至少中文可读 */
@@ -159,6 +170,13 @@ export const KEY_LABELS: Record<string, string> = {
 
 /** 枚举字段 → 下拉选项 */
 export const ENUM_OPTIONS: Record<string, { label: string; value: string }[]> = {
+  'update.channel': [{ label: '稳定版（stable）', value: 'stable' }],
+  'update.mirror': [
+    { label: '自动（直连优先，失败回退镜像）', value: 'auto' },
+    { label: '仅 GitHub 直连', value: 'direct' },
+    { label: 'ghproxy.net 加速镜像', value: 'ghproxy.net' },
+    { label: 'gh-proxy.com 加速镜像', value: 'gh-proxy.com' },
+  ],
   'log.level': [
     { label: 'DEBUG（最详细）', value: 'DEBUG' },
     { label: 'INFO（默认）', value: 'INFO' },

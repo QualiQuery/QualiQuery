@@ -120,6 +120,7 @@ async def get_config(_user: str | None = Depends(require_auth)) -> dict:
             "mcp",
             "cache",
             "behavior",
+            "update",
         ],
     }
 

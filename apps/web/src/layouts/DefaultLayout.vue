@@ -16,6 +16,7 @@ import {
   NTag,
   NTooltip,
   useMessage,
+  useNotification,
   type DropdownOption,
   type MenuOption,
 } from 'naive-ui'
@@ -40,13 +41,14 @@ import {
   TimeOutline,
 } from '@vicons/ionicons5'
 
-import { ApiError, USE_MOCK, healthApi } from '@/api'
+import { ApiError, USE_MOCK, configApi, healthApi } from '@/api'
 import AppIcon from '@/components/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useJobsStore } from '@/stores/jobs'
 import { useSourcesStore } from '@/stores/sources'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import { sourceFlagLabel } from '@/utils/channels'
+import { desktopUpdateApi, isDesktopRuntime } from '@/utils/desktopUpdate'
 
 interface HealthState {
   ok: boolean
@@ -61,6 +63,7 @@ const COLLAPSE_KEY = 'qq.siderCollapsed'
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
+const notification = useNotification()
 const auth = useAuthStore()
 const jobs = useJobsStore()
 const sourcesStore = useSourcesStore()
@@ -70,6 +73,7 @@ const collapsed = ref(readCollapsed())
 const health = ref<HealthState>({ ok: false, version: '', sources: 0, checkedAt: null, error: null })
 const isNarrow = ref(false)
 let healthTimer: ReturnType<typeof setInterval> | null = null
+let startupUpdateChecked = false
 
 function readCollapsed(): boolean {
   try {
@@ -251,12 +255,41 @@ function onResize(): void {
   }
 }
 
+/**
+ * 桌面端启动时按 config.update 自动检查一次更新（只提示，不静默下载/安装）。
+ * 失败静默：源不可达或网络受限时用户仍可到「设置 → 更新」手动重试。
+ */
+async function autoCheckForUpdates(): Promise<void> {
+  if (startupUpdateChecked || USE_MOCK || !isDesktopRuntime()) return
+  startupUpdateChecked = true
+  try {
+    const response = await configApi.get()
+    const update = (response.config.update ?? {}) as Record<string, unknown>
+    if (update.auto_check === false) return
+    const result = await desktopUpdateApi.check({
+      channel: String(update.channel ?? 'stable'),
+      mirror: String(update.mirror ?? 'auto'),
+      endpoint: String(update.endpoint ?? ''),
+    })
+    if (!result.available) return
+    notification.info({
+      title: `QualiQuery v${result.version} 可用`,
+      content: '到「设置 → 更新」查看更新说明并下载安装；不会在后台静默安装。',
+      duration: 8000,
+      keepAliveOnHover: true,
+    })
+  } catch {
+    // 启动自动检查失败不打扰用户；详细错误可在设置页手动检查时看到。
+  }
+}
+
 onMounted(() => {
   onResize()
   window.addEventListener('resize', onResize)
   void refreshHealth()
   // 顶栏 pill 的 tooltip 要列真实数据源，和「数据源」页共用同一份 store
   void sourcesStore.load()
+  void autoCheckForUpdates()
   healthTimer = setInterval(() => void refreshHealth(), 60_000)
 })
 

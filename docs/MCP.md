@@ -74,7 +74,7 @@ QualiQuery 自带 MCP server，两种传输都支持：
      "records": [{"license_no": "京ICP证030173号", "status": "valid",
                   "status_basis": "expiry", "scope": "baidu.com",
                   "related": true, "match_kind": "exact_name"}]},
-    {"institution": "市场监管", "channel": "企业信用信息", "ok": false,
+    {"institution": "市场监管", "channel": "食品经营许可", "ok": false,
      "error": {"kind": "blocked", "message": "云盾挑战未完成…"}, "caveats": ["…"]}
   ],
   "skipped": [{"institution": "工信部", "channel": "增值电信业务经营许可",
@@ -97,7 +97,7 @@ QualiQuery 自带 MCP server，两种传输都支持：
 `quali_*` 工具直接在当前进程里跑（`core.service` / `core.entity`），**不依赖本地 HTTP 服务**。
 
 **为什么有些口径被跳过？**
-`MANUAL_ONCE`（增值电信 7 位码、企业信用极验点选）默认不跑，避免一个口径把整次查询拖到 20 秒以上；
+`MANUAL_ONCE`（增值电信 7 位码）默认不跑，避免一个口径把整次查询拖到 20 秒以上；
 `skipped[].reason` 会说明原因。需要时传 `include_manual=true`（HTTP API）或到机构速查页单独查。
 
 **为什么有的记录没有有效期？**

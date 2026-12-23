@@ -11,9 +11,9 @@
   <img src="https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square" alt="FastAPI">
   <img src="https://img.shields.io/badge/Vue-3-42b883?style=flat-square" alt="Vue">
   <img src="https://img.shields.io/badge/NaiveUI-2-18a058?style=flat-square" alt="NaiveUI">
-  <img src="https://img.shields.io/badge/version-0.1.0-orange?style=flat-square" alt="Version">
-  <img src="https://img.shields.io/badge/tests-339%20passed-brightgreen?style=flat-square" alt="Tests">
-  <img src="https://img.shields.io/badge/installer-25.5%20MB-blue?style=flat-square" alt="Installer">
+  <img src="https://img.shields.io/badge/version-0.1.1-orange?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/tests-351%20passed-brightgreen?style=flat-square" alt="Tests">
+  <img src="https://img.shields.io/badge/installer-26.1%20MiB-blue?style=flat-square" alt="Installer">
   <img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="License">
 </p>
 
@@ -169,7 +169,7 @@ QualiQuery 在它们之上做一层**聚合与证据层**：
 
 | 你 | 选 | 命令 / 产物 | 需要什么 |
 | --- | --- | --- | --- |
-| 只想用 | **Windows 安装包** | Release 里的 `QualiQuery_0.1.0_x64-setup.exe`（**25.5 MB**） | 什么都不用装 |
+| 只想用 | **Windows 安装包** | Release 里的 `QualiQuery_0.1.1_x64-setup.exe`（**26.11 MiB**） | 什么都不用装 |
 | 想跑在自己服务器 | **Docker** | `docker compose up -d` → `http://127.0.0.1:8000` | Docker |
 | 想改代码 | **源码** | `pip install -e . && qualiquery serve` | Python 3.11 / Node 18+ |
 
@@ -177,6 +177,11 @@ QualiQuery 在它们之上做一层**聚合与证据层**：
 
 双击安装即可，装完在开始菜单启动。托盘常驻，关窗口是收到托盘不是退出；设置里可开「开机自启」。
 桌面端固定只监听本机回环（`127.0.0.1`），不暴露端口，也没有「监听地址」这类配置。
+
+**自动更新（v0.1.1 起）**：打开「设置 → 更新」可检查、下载并安装新版；默认 GitHub 直连优先，
+失败后自动回退到实测可用的 GitHub 加速镜像（`ghproxy.net`、`gh-proxy.com`），也可在配置里固定
+某个源或填自定义清单。更新包安装前由桌面壳用内嵌公钥验签。v0.1.0 没有更新器，需手动安装一次
+v0.1.1，之后才能自动升级。详见 [docs/UPDATE.md](docs/UPDATE.md)。
 
 #### Docker
 
@@ -190,7 +195,8 @@ docker compose up -d          # 首次会构建镜像（约 5–10 分钟）
 （`auth.enable` + 32 位以上 `auth.secret`），再改端口映射。
 
 镜像体积 268MB（Python + 依赖，不含浏览器内核）。容器内**没有** Playwright，
-所以需要起浏览器的两个口径（药监局、海关）会降级为「未取到」并给出原因，其余口径正常。
+所以需要浏览器内核的三个口径（药监局、海关、专利）会降级为「未取到」并给出原因，其余口径正常。
+Windows 安装包同样不内置浏览器内核；源码安装用 `pip install -e ".[browser]"` 才可用这三项。
 
 #### 源码
 
@@ -222,7 +228,7 @@ scripts\desktop-build.ps1                  # 出 setup.exe（NSIS）
 
 ### 源码开发启动
 
-> 当前：21 个口径 / 22 个数据源，20 个口径可用；`pytest -q` 339 passed。
+> 当前：21 个口径 / 22 个数据源，20 个口径可用；`pytest -q` 351 passed。
 > `uvx` 分发尚未提供。
 
 ```bash
@@ -241,7 +247,7 @@ cp config.example.yml config.yml    # Windows: copy config.example.yml config.ym
 命令行还提供了两个自检入口：
 
 ```bash
-qualiquery version               # 0.1.0
+qualiquery version               # 0.1.1
 qualiquery sources               # 列出已注册的数据源及其通道 / TTL
 ```
 
@@ -322,7 +328,8 @@ qualiquery mcp            # stdio 模式（客户端拉起）
 qualiquery mcp-http       # streamable-http，默认 :16182
 ```
 
-四个工具：`quali_sources`（源清单）、`quali_institutions`（机构与口径）、`quali_query`（单条查询）、`quali_entity`（主体矩阵）。
+五个工具：`quali_entity`（主体矩阵，推荐）、`quali_query`（单条查询）、`quali_batch`（批量）、
+`quali_institutions`（机构与口径）、`quali_sources`（数据源能力与限制）。
 
 ## 合规与边界
 

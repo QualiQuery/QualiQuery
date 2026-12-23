@@ -23,8 +23,19 @@ if (-not (Test-Path $python)) {
 }
 if (-not (Test-Path $python)) { throw '找不到 Python。请先运行 scripts\install-windows.ps1。' }
 $runtimeRoot = Split-Path (Split-Path $python -Parent) -Parent
-if (Test-Path (Join-Path $runtimeRoot 'DLLs')) {
-  $env:PATH = $runtimeRoot + ';' + (Join-Path $runtimeRoot 'DLLs') + ';' + (Join-Path $runtimeRoot 'Library\bin') + ';' + $env:PATH
+# `$python` 可能是 venv 的 python（base 是 conda 环境）。PyInstaller 靠 PATH 找
+# OpenSSL 等非 Python DLL；只加 venv 自己的目录会漏掉 conda 的 Library\bin，
+# 打出来的 sidecar 启动时报 `_ssl` DLL load failed。所以把 base_prefix 也加进去。
+$basePrefix = (& $python -c "import sys; print(sys.base_prefix)" | Select-Object -Last 1)
+$basePrefix = if ($basePrefix) { $basePrefix.Trim() } else { '' }
+foreach ($pyRoot in @($runtimeRoot, $basePrefix)) {
+  if (-not $pyRoot) { continue }
+  foreach ($subDir in @('', 'DLLs', 'Library\bin')) {
+    $candidateDir = if ($subDir) { Join-Path $pyRoot $subDir } else { $pyRoot }
+    if (Test-Path -LiteralPath $candidateDir -PathType Container) {
+      $env:PATH = $candidateDir + ';' + $env:PATH
+    }
+  }
 }
 if (-not $SkipWebInstall) {
   & $pnpm --dir (Join-Path $root 'apps\web') install --frozen-lockfile
@@ -47,6 +58,10 @@ if (-not $SkipPythonBuild) {
   $bin = Join-Path $desktop 'src-tauri\binaries'
   New-Item -ItemType Directory -Force -Path $bin | Out-Null
   Copy-Item (Join-Path $root 'dist\qualiquery-server.exe') (Join-Path $bin "qualiquery-server-$target.exe") -Force
+  # 冻结后先冒烟 `--help`（会导入 uvicorn → ssl）。只看 PyInstaller exit 0 不够：
+  # 2026-12-23 曾因缺 libssl-3-x64.dll 打出启动即崩的包。用独立的空 TEMP，避免旧 _MEI 目录干扰。
+  & $python -c "import os, subprocess, sys, tempfile; d = tempfile.mkdtemp(prefix='qq-build-smoke-'); e = dict(os.environ); e['TEMP'] = d; e['TMP'] = d; r = subprocess.run([sys.argv[1], '--help'], env=e, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=120); print(r.stderr[-600:] if r.returncode else 'sidecar --help OK'); sys.exit(r.returncode)" (Join-Path $root 'dist\qualiquery-server.exe')
+  if ($LASTEXITCODE -ne 0) { throw '打包后的 sidecar 无法启动（常见原因：缺 libssl/libcrypto；见 docs/PACKAGING.md §10）' }
 }
 $resource = Join-Path $desktop 'web-dist'
 if (Test-Path $resource) { Remove-Item $resource -Recurse -Force }

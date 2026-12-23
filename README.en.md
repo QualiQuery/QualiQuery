@@ -9,7 +9,8 @@
   <img src="https://img.shields.io/badge/FastAPI-0.1x-009688?style=flat-square" alt="FastAPI">
   <img src="https://img.shields.io/badge/Vue-3-42b883?style=flat-square" alt="Vue">
   <img src="https://img.shields.io/badge/MCP-ready-6b4eff?style=flat-square" alt="MCP">
-  <img src="https://img.shields.io/badge/installer-25.5%20MB-orange?style=flat-square" alt="Installer">
+  <img src="https://img.shields.io/badge/version-0.1.1-orange?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/installer-26.1%20MiB-orange?style=flat-square" alt="Installer">
   <img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="License">
 </p>
 
@@ -23,7 +24,7 @@ domain, form and CAPTCHA, often split province by province. QualiQuery collapses
 
 Covered (as of 2026-12): MIIT ICP filing (site / app / mini-program / quick-app / blacklist),
 MIIT telecom licences, CAC algorithm / deep-synthesis / generative-AI / blockchain filings,
-MPS cyber-filing, SAMR enterprise credit + food production & business licences,
+MPS cyber-filing, SAMR food production & business licences,
 NMPA medical-device operations, customs credit & declaration, MCT online-culture licence,
 NRTA radio/TV production licence, CNIPA patent announcements.
 
@@ -46,13 +47,17 @@ See [docs/MCP.md](docs/MCP.md).
 
 | You are | Pick | What you need |
 | --- | --- | --- |
-| A user | **Windows installer** — `QualiQuery_0.1.0_x64-setup.exe` (25.5 MB) | nothing |
+| A user | **Windows installer** — `QualiQuery_0.1.1_x64-setup.exe` (26.11 MiB) | nothing |
 | Self-hosting | **Docker** — `docker compose up -d` → `http://127.0.0.1:8000` | Docker |
 | A developer | **Source** — `pip install -e . && qualiquery serve` | Python 3.11 / Node 18+ |
 
 The desktop build listens on loopback only and lives in the tray. The Docker image contains the
 prebuilt UI and persists data in a named volume; Playwright is **not** included, so the two
-browser-driven channels degrade to "not fetched" with an explicit reason.
+three browser-driven channels (NMPA, customs, patents) degrade to "not fetched" with an explicit
+reason. The Windows installer also ships no browser; source installs get them with
+`pip install -e ".[browser]"`. The desktop app (v0.1.1+) can check for updates under
+Settings → Update, falling back to GitHub acceleration mirrors if direct GitHub is unreachable;
+see [docs/UPDATE.md](docs/UPDATE.md).
 
 ## Honest boundaries
 
@@ -68,7 +73,7 @@ browser-driven channels degrade to "not fetched" with an explicit reason.
 
 ## How it works
 
-19 adapters behind a three-layer model — *agency → query mode → data source* — so one query mode
+12 adapters behind a three-layer model — *agency → query mode → data source* — so one query mode
 can be served by several sources (e.g. telecom licence via the MIIT live endpoint **or** the
 Chongqing credit portal). Every adapter declares its channel (`lookup` / `index`), CAPTCHA kind
 and caveats, and the capability matrix is **generated from those declarations** so the docs
@@ -83,7 +88,7 @@ page-context session, and the CAC filing API turned out to support `keyword` fil
 
 - [docs/CAPABILITY.md](docs/CAPABILITY.md) — capability matrix (agency / mode / source × auto × realtime × CAPTCHA)
 - [docs/DESIGN.md](docs/DESIGN.md) — design decisions, including why some CAPTCHAs are not attacked
-- [docs/PACKAGING.md](docs/PACKAGING.md) — installer size ledger (46.8 MB → 25.5 MB)
+- [docs/PACKAGING.md](docs/PACKAGING.md) — packaging notes and size ledger (44.6 MiB → 25.6 MiB for v0.1.0; v0.1.1 installer 26.11 MiB)
 - [docs/MCP.md](docs/MCP.md) — MCP setup for Claude Desktop / Cursor / Cline
 - [docs/FIELD-COVERAGE.md](docs/FIELD-COVERAGE.md) — per-channel field resolution, generated
 

@@ -24,6 +24,8 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_shell::{process::CommandChild, ShellExt};
 
+mod update;
+
 /// 壳层固定监听的端口：前端（含 CSP）、自启参数、托盘文案都指这一个地址。
 const SIDECAR_PORT: u16 = 17823;
 const LOCAL_URL: &str = "http://127.0.0.1:17823/";
@@ -69,6 +71,16 @@ fn main() {
             Some(vec![MINIMIZED_FLAG]),
         ))
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .manage(update::UpdateState::default())
+        .invoke_handler(tauri::generate_handler![
+            update::desktop_update_info,
+            update::desktop_update_check,
+            update::desktop_update_download,
+            update::desktop_update_install,
+            update::desktop_update_probe_mirrors,
+        ])
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
