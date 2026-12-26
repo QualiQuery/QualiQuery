@@ -118,7 +118,19 @@ async def test_quali_entity_runs_in_process(monkeypatch):
                     "channel": "网站备案",
                     "ok": True,
                     "records_count": 1,
-                    "records": [{"category": "icp_beian", "license_no": "京ICP备1号"}],
+                    "records": [
+                        {
+                            "category": "icp_beian",
+                            "license_no": "京ICP备1号",
+                            "status": "unknown",
+                            "status_basis": "hit",
+                            "related": True,
+                            "match_kind": "exact_name",
+                            "observed_at": "2026-01-01T00:00:00Z",
+                            "confidence": 0.8,
+                            "payload": {"very": "large raw object"},
+                        }
+                    ],
                 }
             ],
             "skipped": [],
@@ -132,6 +144,14 @@ async def test_quali_entity_runs_in_process(monkeypatch):
     assert data["ok"] is True
     assert captured["value"] == "某公司"
     assert data["channels"][0]["records"][0]["license_no"] == "京ICP备1号"
+    # 给模型解释结论用的依据必须保留；只有大 payload 被剥离。
+    record = data["channels"][0]["records"][0]
+    assert record["status_basis"] == "hit"
+    assert record["related"] is True
+    assert record["match_kind"] == "exact_name"
+    assert record["observed_at"] == "2026-01-01T00:00:00Z"
+    assert "payload" not in record
+    assert data["truncated"]["payload_removed_records"] == 1
 
 
 @pytest.mark.asyncio

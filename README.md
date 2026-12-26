@@ -5,6 +5,8 @@
   <p align="center"><b>它不生产数据，它只把公开数据变得能查、能比、能留档。</b></p>
 </p>
 
+<!-- mcp-name: io.github.QualiQuery/qualiquery -->
+
 <p align="center">
     <a href="https://github.com/QualiQuery/QualiQuery/actions/workflows/ci.yml"><img src="https://github.com/QualiQuery/QualiQuery/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.11-blue?style=flat-square" alt="Python">
@@ -12,7 +14,7 @@
   <img src="https://img.shields.io/badge/Vue-3-42b883?style=flat-square" alt="Vue">
   <img src="https://img.shields.io/badge/NaiveUI-2-18a058?style=flat-square" alt="NaiveUI">
   <img src="https://img.shields.io/badge/version-0.1.1-orange?style=flat-square" alt="Version">
-  <img src="https://img.shields.io/badge/tests-351%20passed-brightgreen?style=flat-square" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-412%20passed-brightgreen?style=flat-square" alt="Tests">
   <img src="https://img.shields.io/badge/installer-26.1%20MiB-blue?style=flat-square" alt="Installer">
   <img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="License">
 </p>
@@ -21,18 +23,24 @@
 
 ## 30 秒接入（给 AI 用）
 
-QualiQuery 自带 MCP server，Claude Desktop / Cursor / Cline 都能直接连：
+QualiQuery 给 AI Agent 两件套：**MCP Server**（5 个只读查询工具）+ **Agent Skill**（何时用、先用哪个工具、怎么读结果）。
+只配 MCP 模型看得到参数，配上 Skill 才知道不把「没查成」误读成「没有资质」。
 
-```json
-{
-  "mcpServers": {
-    "qualiquery": {
-      "command": "qualiquery",
-      "args": ["mcp"]
-    }
-  }
-}
+```bash
+# 在仓库根目录；[mcp] 必须带，否则 mcp 子命令缺依赖
+pip install -e ".[mcp]"
+qualiquery mcp-install        # 自动探测本机 AI 客户端并一键写入 MCP 配置 + Skill
 ```
+
+支持的客户端：Claude Code、Claude Desktop、Codex、Cursor、VS Code（Copilot）、Cline、Windsurf、Gemini CLI、DeepSeek Harness（DSH）。
+`--list-clients` 看本机检测结果，`--dry-run` 只看计划，`--client <name>` 只装一个，`--scope project` 写进当前仓库，`--uninstall` 撤销。每份配置文件改前备份 `.qualiquery.bak`，重复运行幂等。
+**只装 Skill**（已经配好 MCP 时）：`npx skills add QualiQuery/QualiQuery --skill qualiquery -a claude-code -a codex -a cursor -y`。
+**DSH**：已经装好的 DSH 不用手写配置——`qualiquery mcp-install --client dsh` 会生成一个本地 MCP+Skill bundle，在 DSH「插件 → 添加插件」里选这个目录 → 立即启用。完整说明（包括手动配置、各客户端路径、排错）见 [docs/MCP.md](docs/MCP.md)。
+
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF0gQCBnaXQraHR0cHM6Ly9naXRodWIuY29tL1F1YWxpUXVlcnkvUXVhbGlRdWVyeUB2MC4xLjEiLCJxdWFsaXF1ZXJ5IiwibWNwIl19)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%2520%2540%2520git%252Bhttps%253A%252F%252Fgithub.com%252FQualiQuery%252FQualiQuery%2540v0.1.1%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
+
+> 上面两个按钮使用 `uvx --from "qualiquery[mcp] @ git+https://github.com/QualiQuery/QualiQuery@v0.1.1"`，**在 v0.1.1 tag 推送后生效**；需要本机有 `uv` 与 Git。没有网络/uv 就先用上面的 `mcp-install`。按钮会打开客户端的安装确认页，不会静默安装。
 
 然后问它「北京百度网讯科技有限公司有什么资质」，它会调用 `quali_entity` 拿到
 ICP 备案 / 公安备案 / 算法与生成式 AI 备案 / 增值电信 / 食品与器械 / 海关 / 文旅 / 广电 / 专利
@@ -228,7 +236,7 @@ scripts\desktop-build.ps1                  # 出 setup.exe（NSIS）
 
 ### 源码开发启动
 
-> 当前：21 个口径 / 22 个数据源，20 个口径可用；`pytest -q` 351 passed。
+> 当前：21 个口径 / 22 个数据源，20 个口径可用；`pytest -q` 412 passed。
 > `uvx` 分发尚未提供。
 
 ```bash

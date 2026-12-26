@@ -4,11 +4,18 @@
 
 ## [0.1.1] — 2026-12-23
 
-新增桌面端**自动更新**与**GitHub 加速镜像回退**；修复文档数字漂移。`pytest -q` **351 passed**
-（新增 12 项更新器相关测试）。
+新增 **MCP + Agent Skill 一键接入**、桌面端**自动更新**与**GitHub 加速镜像回退**；修复文档数字漂移。
+`pytest -q` **412 passed**（新增 12 项更新器测试 + 61 项 MCP 接入测试）。
 
 ### 新增
 
+- **AI 一键接入（MCP + Skill）**：
+  - 真源 Skill `.agents/skills/qualiquery/SKILL.md`（Agent Skills 规范；包内副本由测试保证一致）：何时用、工具路由、怎样读 `ok=false` / `records_count=0` / `status_basis` / `related` / `skipped`、错误恢复与边界声明；
+  - `qualiquery mcp-install`：自动检测本机已安装的客户端（Claude Code / Codex / Cursor / VS Code / Cline / Claude Desktop / Windsurf / Gemini CLI / DSH），把 MCP 配置 + Skill 一次写入；`--client` / `--all` / `--scope user|project` / `--dry-run` / `--json` / `--list-clients` / `--uninstall` / `--data-dir`；改前备份 `<配置>.qualiquery.bak`、原子写、幂等、损坏配置不覆盖；
+  - DSH：`--client dsh` 生成 MCP+Skill 本地 bundle（`package.json`、`cordis.patch.yml`、`index.js` Host skill 插件、`assets/SKILL.md`），DSH UI 一次「添加插件」安装；不改 profile；
+  - `docs/MCP.md` 重写：一键安装、各客户端路径与 scope、DSH、Cursor/VS Code 安装链接、手动配置、验证、排查；
+  - 为官方 MCP Registry 预备 `integrations/mcp-registry/server.json`（`2025-12-11` schema，`io.github.QualiQuery/qualiquery`，PyPI `qualiquery[mcp]`，uvx stdio）以及 README 的 `mcp-name` 标记；**尚未上传 PyPI，也未 `mcp-publisher publish`**。
+- **修复 MCP `quali_entity` 的证据字段**：此前裁剪 `payload` 时把 `status_basis` / `related` / `match_kind` / `observed_at` / `confidence` 一并剥掉，模型无法解释结论来源。现在这些字段保留，只有大 `payload` 被剥离；`tests/test_mcp.py` 加了回归断言。
 - **桌面自动更新**（Windows NSIS，v0.1.1 起）：接入 `tauri-plugin-updater 2.14.1` 与
   `tauri-plugin-process 2.4.0`。设置页新增「更新」tab：显示当前版本，**检查更新 → 下载更新 →
   立即安装并重启**，并显示下载进度与验签状态；启动时按 `update.auto_check` 自动检查一次，

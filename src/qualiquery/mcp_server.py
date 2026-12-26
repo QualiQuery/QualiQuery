@@ -342,6 +342,13 @@ async def quali_entity(
         "authority",
         "source_id",
         "cached",
+        # 下面这些是让模型**正确解释**结论的依据，不能随 payload 一起剥掉：
+        # status_basis（source/expiry/hit）、related/match_kind（是否同一主体）、observed_at（观测时间）。
+        "status_basis",
+        "related",
+        "match_kind",
+        "observed_at",
+        "confidence",
     )
     for channel in data.get("channels") or []:
         records = []

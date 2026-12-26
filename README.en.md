@@ -30,13 +30,20 @@ NRTA radio/TV production licence, CNIPA patent announcements.
 
 ## Use it from AI (MCP)
 
-```json
-{
-  "mcpServers": {
-    "qualiquery": { "command": "qualiquery", "args": ["mcp"] }
-  }
-}
+QualiQuery ships an MCP server (five read-only tools) **and** an Agent Skill that teaches the
+model when to use which tool and how to read the evidence. One command configures the AI
+clients installed on your machine:
+
+```bash
+pip install -e ".[mcp]"
+qualiquery mcp-install     # auto-detects Claude Code / Codex / Cursor / VS Code / DSH / ...
 ```
+
+It writes MCP configuration plus `SKILL.md` into `.agents/skills` (or `.claude/skills` for
+Claude Code), backs up each edited config as `.qualiquery.bak`, and is idempotent. Use
+`--list-clients`, `--dry-run`, `--client <name>`, `--scope project` or `--uninstall`.
+For DSH it generates a local MCP+Skill bundle to install with one click in **Plugins → Add plugin**.
+Skill only: `npx skills add QualiQuery/QualiQuery --skill qualiquery -a claude-code -a codex -a cursor -y`.
 
 Then ask: *"What licences does 北京百度网讯科技有限公司 hold?"* — the model calls `quali_entity`
 and gets a structured file (numbers, status, validity) instead of scraped HTML.

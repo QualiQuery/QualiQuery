@@ -41,7 +41,7 @@
 | 覆盖部门 / 口径 / 渠道行 | 9 / 21 / 22 | `docs/CAPABILITY.md`（脚本生成、CI 校验） |
 | 可用口径 / 渠道 | 20/21、21/22；全自动 20、实时 17 | 同上（软著因源站维护未接入） |
 | 安装包（v0.1.1） | 26.11 MiB（27,378,268 B），SHA256 `E8804C72…D52138` | `docs/PACKAGING.md` §10 |
-| 测试 | 351 passed | `pytest -q`，2026-12-23 |
+| 测试 | 412 passed | `pytest -q`，2026-12-23 |
 | 单次全查耗时 | 0.1.0 时记录：腾讯 ~19.5s / baidu.com ~15.3s | `docs/screenshots/entity/real-03-result.png`（v0.1.1 未重测） |
 | 索引型口径延迟 | ~15ms（复合索引后，0.1.0 时记录） | `docs/FIELD-COVERAGE.md` |
 

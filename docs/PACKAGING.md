@@ -1,7 +1,7 @@
 # 安装包体积账本与打包说明（PACKAGING）
 
 > 目标：把 Windows 一键安装包从 **44.6 MiB 压到 ≤30 MB**，且功能与测试不回退。
-> 结论：**达成**。当前 v0.1.1 安装包 = **27,378,268 字节（26.11 MiB）**，`pytest -q` = **351 passed**
+> 结论：**达成**。当前 v0.1.1 安装包 = **27,378,268 字节（26.11 MiB）**，`pytest -q` = **412 passed**
 > （2026-12-23 实测）。打包后 sidecar 的更新配置接口已实测见 §10。
 >
 > **口径**：§1–§9 记录的是 2026-12-22 的 v0.1.0 实测账本（当时 `setup.exe` 26,814,417 B /
@@ -247,7 +247,7 @@ QUALIQUERY_WEB_DIST=$PWD/apps/web/dist qualiquery serve --host 0.0.0.0 --port 80
 ## 6. 复现与验收
 
 ```powershell
-# 1) 单测（351 个）
+# 1) 单测（412 个）
 python -m pytest tests -q
 
 # 2) 前端构建必须 exit 0

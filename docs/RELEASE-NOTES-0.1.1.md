@@ -1,8 +1,9 @@
 # QualiQuery 0.1.1
 
-> 桌面端**自动更新**来了：设置里检查、下载、验签、重启安装；GitHub 直连不通时自动回退到实测可用的加速镜像。
+> **AI 一键接入（MCP + Skill）** + 桌面端**自动更新**：`qualiquery mcp-install` 把 MCP 与 Skill 一次写入
+> Claude Code / Codex / Cursor / VS Code / DSH 等客户端；设置里检查、下载、验签、重启安装，GitHub 直连不通时自动回退加速镜像。
 
-发布日期：2026-12-23
+更新日期：2026-12-26（v0.1.1 待发布）
 
 ## 升级与校验
 
@@ -19,6 +20,18 @@
 Get-FileHash .\QualiQuery_0.1.1_x64-setup.exe -Algorithm SHA256
 # 应等于上面的 SHA256
 ```
+
+## 新增：AI 一键接入（MCP + Skill）
+
+- **Agent Skill**：新增 `.agents/skills/qualiquery/SKILL.md`（Agent Skills 规范，包内 `src/qualiquery/skills/qualiquery/SKILL.md` 为 wheel 打包副本，测试保证一致）。它告诉模型何时触发、先用 `quali_entity`、如何路由到 `quali_query` / `quali_batch`、怎样读 `ok=false` / `records_count=0` / `status_basis` / `related` / `skipped` / `truncated`，以及各 `error.kind` 的处理方式。
+- **`qualiquery mcp-install`**：一条命令自动探测本机已安装的 AI 客户端，把 MCP 配置 + Skill 一次写入：
+  - 支持 `claude-code`、`codex`、`cursor`、`vscode`、`cline`、`claude-desktop`、`windsurf`、`gemini`、`dsh`；
+  - `--list-clients` / `--client` / `--all` / `--scope user|project` / `--dry-run` / `--json` / `--data-dir` / `--no-skill` / `--uninstall` / `--force`；
+  - 改前备份 `<配置>.qualiquery.bak`，原子写入，幂等；损坏/不认识的配置不覆盖，只报错；
+  - 每个 MCP 条目写 absolute `qualiquery.exe` / `python -m qualiquery.main` 启动命令与 `QUALIQUERY_HOME`。
+- **DSH（DeepSeek Harness）**：`qualiquery mcp-install --client dsh` 写出 Skill 并生成一个可一次安装的本地 bundle（`@deepseek-ai/dsh-mcp-client` stdio + Host skill 插件），在 DSH「插件 → 添加插件」选该目录即可；**不改 profile**。工具名预期 `mcp__qualiquery__quali_entity` 等。
+- **一键发现 / 按钮**：README 与 `docs/MCP.md` 加了 Cursor、VS Code 的 Git 直装安装链接（指向 `v0.1.1` tag，推 tag 后生效）以及 `npx skills add ... --skill qualiquery` 的 Skill-only 安装法；支持 `uv tool install "qualiquery[mcp] @ git+..."`。**尚未上传 PyPI / 尚未发布 MCP Registry**，`integrations/mcp-registry/server.json` 是官方 schema 的草稿。
+- **修复 `quali_entity` 的 MCP 证据字段**：此前瘦身 `payload` 时误把 `status_basis` / `related` / `match_kind` / `observed_at` / `confidence` 也剥掉了。现在保留，模型可以正确解释「命中 vs 有效」和模糊主体；回归测试在 `tests/test_mcp.py`。
 
 ## 新增：桌面端自动更新
 
@@ -52,26 +65,29 @@ update:
 - **浏览器内核口径说清楚**：安装包与 Docker 不内置 Playwright/Chromium；需要浏览器内核的是 **三个**口径——药监局 NMPA、海关、专利（此前 Docker 段落漏了专利）。源码 `pip install -e ".[browser]"` 后可用。
 - `README.md`：MCP 工具「四个」→ 五个（补上 `quali_batch`）；更新徽章/版本/测试数/安装包体积。
 - `docs/MCP.md`、`server.json`：清理已删除的「企业信用信息」残留示例与 MANUAL_ONCE 说明。
-- 统一文档数字：测试 **351 passed**、安装包 **26.11 MiB**、9 部门 / 21 口径 / 22 渠道行（20/21 口径可用；全自动 20、实时 17，以 `docs/CAPABILITY.md` 为准）。
+- 统一文档数字：测试 **412 passed**、安装包 **26.11 MiB**、9 部门 / 21 口径 / 22 渠道行（20/21 口径可用；全自动 20、实时 17，以 `docs/CAPABILITY.md` 为准）。
 - `README.en.md`、`docs/DESIGN.md` 的状态行与过时数字修正；`docs/PACKAGING.md`、`docs/release-readiness.md`、`docs/LAUNCH.md`、`docs/INSTALL-CHECKLIST.md`、`docs/PUBLISH.md` 同步到 0.1.1（历史账本明确标为 0.1.0）。
 
-## 验收情况（本机，2026-12-23）
+## 验收情况（本机，2026-12-26）
 
 | 项 | 结果 |
 | --- | --- |
-| 后端测试 | **351 passed**（新增 `tests/test_update_config.py` 12 项） |
+| 后端测试 | **412 passed**（新增 `tests/test_update_config.py` 12 项 + `tests/test_mcp_install.py` 61 项） |
 | Lint | `ruff check src tests scripts/make-latest-json.py` 全绿 |
 | 前端构建 | `vue-tsc --noEmit && vite build` exit 0 |
 | 能力矩阵 | 脚本重算与 `docs/CAPABILITY.md` 逐字节一致 |
 | 安装包签名 | `.exe.sig` 用内嵌公钥独立验证通过；trusted comment 通过；篡改 1 字节被拒 |
 | 打包后 sidecar | `/api/health` → `version=0.1.1, sources=12`；`/api/config` 的 `update` 可读写，非法值返回 400 |
+| MCP stdio | 握手 5 个只读工具；`quali_entity` 进程内聚合；`tests/test_mcp.py` 12 passed |
+| MCP + Skill 安装 | 9 客户端 user scope 写入/幂等/卸载/损坏不覆盖/TOML 保留/dry-run 均在临时目录验证；DSH bundle 4 文件解析通过；DSH 会话已发现 `qualiquery` Skill；`npx skills add ./ --skill qualiquery --list` 找到它 |
 
 **没有验证、别当成已完成**：
 
 - 尚未在干净 Windows 虚拟机上做「安装 → 升级 → 卸载」验收；
 - 真实的「旧版 → 新版」应用内自动升级要等下一版 Release 才能实测（0.1.0 没有更新器）；
 - 安装包没有 Windows Authenticode 代码签名，SmartScreen 可能提示；updater 的 minisign 签名不是代码签名；
-- 本次未重跑真实政府站查询；未重建 Docker 镜像 / 重跑 MCP 冒烟。
+- 本次未重跑真实政府站查询；未重建 Docker 镜像；未把 `--client dsh` 生成的 bundle 真正安装进 DSH profile（需一次 UI 确认/`plugin_manager install_bundle`）；未在真实 Claude Code / Codex / Cursor / VS Code 等客户端逐个点按钮验收。
+- **本 v0.1.1 安装包是 2026-12-23 构建的，不含后来的 `mcp-install` 代码与 Skill**；MCP 依赖是 optional extra，桌面安装包不内置 MCP。要从安装包用 `mcp-install` 需重新打包。
 
 ## 已知边界（未变）
 

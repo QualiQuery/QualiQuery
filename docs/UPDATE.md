@@ -148,7 +148,7 @@ $py = 'E:\ProgramData\Miniconda3\envs\qualiquery\python.exe'
 
 - ✅ 后端 `update` 配置校验（非法 endpoint / mirror / channel 被拒）、`/api/config.editable` 暴露、示例配置可解析；
 - ✅ `make-latest-json.py`：清单格式、镜像前缀、SHA256 不一致拒绝、缺 `.sig` 拒绝（`tests/test_update_config.py`，12 项）；
-- ✅ 全量测试 **351 passed**（2026-12-23 重跑）、`ruff` 全绿、前端 `vue-tsc --noEmit && vite build` 通过；
+- ✅ 全量测试 **412 passed**（2026-12-23 重跑）、`ruff` 全绿、前端 `vue-tsc --noEmit && vite build` 通过；
 - ✅ Rust release 编译通过：桌面壳接入 `tauri-plugin-updater 2.14.1` + `tauri-plugin-process 2.4.0`；
 - ✅ v0.1.1 NSIS 安装包出包：27,378,268 B / 26.11 MiB，SHA256
   `E8804C7252F2CC8E38AB6635EA58D66B9EA0185F769FD24CF2175DD251D52138`；产出 `.exe.sig` 与三份清单；

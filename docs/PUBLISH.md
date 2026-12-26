@@ -25,7 +25,7 @@
 
 ```powershell
 $py = 'E:\ProgramData\Miniconda3\envs\qualiquery\python.exe'
-& $py -m pytest -q                 # 351 passed
+& $py -m pytest -q                 # 412 passed
 & $py -m ruff check src tests scripts/make-latest-json.py   # All checks passed
 pnpm --dir apps/web build          # vue-tsc + vite build, exit 0
 & $py scripts\capability_matrix.py .tmp\CAP-012.md   # 与 docs/CAPABILITY.md 逐字节一致
@@ -53,11 +53,12 @@ $env:PATH = 'E:\ProgramData\Miniconda3\envs\qualiquery;E:\ProgramData\Miniconda3
 
 ## 2. 同步到发布仓并提交
 
-工作区外的 `HANDOFF-DSH-20261223.md`、本机私有目录、tmp 构建垃圾不要同步。应当同步的是开发仓 `git status` 里除 `HANDOFF-DSH-20261223.md` 与 `pip-build-*` 之外的所有改动和新增文件（v0.1.1 共 39 个路径，以 `git status` 为准）：
+工作区外的 `HANDOFF-DSH-20261223.md`、本机私有目录、tmp 构建垃圾不要同步。应当同步的是开发仓 `git status` 里除 `HANDOFF-DSH-20261223.md` 与 `pip-build-*` 之外的所有改动和新增文件（v0.1.1 共 47 个路径，以 `git status` 为准）：
 
 - 版本号：`pyproject.toml`、`src/qualiquery/__init__.py`、`server.json`、`apps/web/package.json`、`apps/desktop/package.json`、`apps/desktop/src-tauri/tauri.conf.json`、`Cargo.toml`、`Cargo.lock`
 - 更新器：`apps/desktop/src-tauri/src/main.rs`、`src/update.rs`、`capabilities/default.json`、`scripts/desktop-build.ps1`、`apps/web/src/components/settings/UpdateSection.vue`、`apps/web/src/utils/desktopUpdate.ts`、`apps/web/src/pages/SettingsPage.vue`、`apps/web/src/layouts/DefaultLayout.vue`、`apps/web/src/utils/config.ts`、`apps/web/package.json` + `pnpm-lock.yaml`
 - 后端：`src/qualiquery/core/config.py`、`src/qualiquery/api/routes_meta.py`、`config.example.yml`
+- MCP + Skill：`.agents/skills/qualiquery/SKILL.md`、`src/qualiquery/skills/qualiquery/SKILL.md`、`src/qualiquery/mcp_install.py`、`tests/test_mcp_install.py`、`integrations/mcp-registry/server.json`、`src/qualiquery/main.py`、`src/qualiquery/mcp_server.py`、`tests/test_mcp.py`、`pyproject.toml`
 - 脚本/测试：`scripts/make-latest-json.py`、`tests/test_update_config.py`、`scripts/README.md`
 - 文档：`README.md`、`README.en.md`、`CHANGELOG.md`、`docs/UPDATE.md`、`docs/RELEASE-NOTES-0.1.1.md`、`docs/PACKAGING.md`、`docs/PUBLISH.md`、`docs/release-readiness.md`、`docs/LAUNCH.md`、`docs/INSTALL-CHECKLIST.md`、`docs/DESIGN.md`、`docs/MCP.md`、`server.json`、`SHA256SUMS.txt`、`.github/workflows/desktop-release.yml`、`apps/desktop/README.md`
 
@@ -109,7 +110,7 @@ GitHub → Releases → **Draft a new release** → 选择已有 tag `v0.1.1`，
 
 ## 5. 发布帖（比代码更影响传播）
 
-`docs/LAUNCH.md` 有骨架。第一屏先给结论：一句话（输入公司名/域名 → 带时间戳与证据链的资质矩阵）、硬数字（9 部门 / 21 口径 / 22 渠道行；20/21 口径可用；v0.1.1 安装包 26.11 MiB；351 测试）、一张真实结果图；再讲边界与更新器（v0.1.1 起可应用内更新，含 GitHub 加速镜像回退）。不要写未测过的数字或把“已实现更新器”写成“已完成全套升级验收”。
+`docs/LAUNCH.md` 有骨架。第一屏先给结论：一句话（输入公司名/域名 → 带时间戳与证据链的资质矩阵）、硬数字（9 部门 / 21 口径 / 22 渠道行；20/21 口径可用；v0.1.1 安装包 26.11 MiB；412 测试）、一张真实结果图；再讲边界与更新器（v0.1.1 起可应用内更新，含 GitHub 加速镜像回退）。不要写未测过的数字或把“已实现更新器”写成“已完成全套升级验收”。
 
 发布顺序建议：GitHub Release → 即刻/知乎 → V2EX → 少数派（可选）。
 

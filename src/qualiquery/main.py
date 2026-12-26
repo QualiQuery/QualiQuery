@@ -194,7 +194,17 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "command",
         nargs="?",
         default="serve",
-        choices=["serve", "version", "sources", "mcp", "mcp-http", "cache", "maintenance", "index"],
+        choices=[
+            "serve",
+            "version",
+            "sources",
+            "mcp",
+            "mcp-http",
+            "mcp-install",
+            "cache",
+            "maintenance",
+            "index",
+        ],
     )
     parser.add_argument("--host", default=None)
     parser.add_argument("--port", type=int, default=None)
@@ -204,11 +214,54 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--scan", type=int, default=None, help="index 子命令：扫描多少个 id")
     parser.add_argument("--full", action="store_true", help="index 子命令：忽略水位线，重扫全部")
     parser.add_argument("--params", default=None, help="index 子命令：传给适配器的 JSON 参数")
+    parser.add_argument(
+        "--client",
+        action="append",
+        default=None,
+        metavar="NAME",
+        help="mcp-install：目标客户端，可重复或逗号分隔；auto 自动探测、all 全部",
+    )
+    parser.add_argument(
+        "--all",
+        dest="install_all",
+        action="store_true",
+        help="mcp-install：写入当前作用域支持的全部客户端",
+    )
+    parser.add_argument(
+        "--scope",
+        choices=["user", "project"],
+        default="user",
+        help="mcp-install：用户级（默认）或项目级",
+    )
+    parser.add_argument("--dry-run", action="store_true", help="mcp-install：只显示计划，不写任何文件")
+    parser.add_argument("--json", dest="json_output", action="store_true", help="mcp-install：输出 JSON")
+    parser.add_argument("--data-dir", default=None, help="mcp-install：QualiQuery 数据目录")
+    parser.add_argument(
+        "--project-dir", default=None, help="mcp-install：项目根目录（project 作用域默认当前目录）"
+    )
+    parser.add_argument(
+        "--no-skill", action="store_true", help="mcp-install：不安装（卸载时不删除）Skill 文件"
+    )
+    parser.add_argument(
+        "--list-clients", action="store_true", help="mcp-install：列出支持与已检测到的客户端"
+    )
+    parser.add_argument("--uninstall", action="store_true", help="mcp-install：移除 qualiquery 配置与 Skill")
+    parser.add_argument("--force", action="store_true", help="mcp-install：即使已安装也重写配置")
+    parser.add_argument(
+        "--yes", dest="assume_yes", action="store_true", help="mcp-install：跳过确认（非交互命令保留兼容）"
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> None:
     args = _parse_args(argv)
+    if args.command == "mcp-install":
+        from qualiquery.mcp_install import main_from_args
+
+        code = main_from_args(args)
+        if code:
+            raise SystemExit(code)
+        return
     if args.command == "version":
         print(__version__)
         return
