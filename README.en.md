@@ -9,8 +9,8 @@
   <img src="https://img.shields.io/badge/FastAPI-0.1x-009688?style=flat-square" alt="FastAPI">
   <img src="https://img.shields.io/badge/Vue-3-42b883?style=flat-square" alt="Vue">
   <img src="https://img.shields.io/badge/MCP-ready-6b4eff?style=flat-square" alt="MCP">
-  <img src="https://img.shields.io/badge/version-0.1.1-orange?style=flat-square" alt="Version">
-  <img src="https://img.shields.io/badge/installer-26.1%20MiB-orange?style=flat-square" alt="Installer">
+  <img src="https://img.shields.io/badge/version-0.1.2-orange?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/installer-26.16%20MiB-orange?style=flat-square" alt="Installer">
   <img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="License">
 </p>
 
@@ -35,14 +35,14 @@ model when to use which tool and how to read the evidence. One command configure
 clients installed on your machine:
 
 ```bash
-pip install -e ".[mcp]"
+pip install "qualiquery[mcp]==0.1.2"
 qualiquery mcp-install     # auto-detects Claude Code / Codex / Cursor / VS Code / DSH / ...
 ```
 
 It writes MCP configuration plus `SKILL.md` into `.agents/skills` (or `.claude/skills` for
 Claude Code), backs up each edited config as `.qualiquery.bak`, and is idempotent. Use
 `--list-clients`, `--dry-run`, `--client <name>`, `--scope project` or `--uninstall`.
-For DSH it generates a local MCP+Skill bundle to install with one click in **Plugins → Add plugin**.
+For DSH it writes the official **MCP connector row** (`mcp-server-qualiquery`, `@deepseek-ai/dsh-mcp-manager/server`) to the profile `cordis.patch.yml` and installs the Skill; no plugin is needed.
 Skill only: `npx skills add QualiQuery/QualiQuery --skill qualiquery -a claude-code -a codex -a cursor -y`.
 
 Then ask: *"What licences does 北京百度网讯科技有限公司 hold?"* — the model calls `quali_entity`
@@ -54,7 +54,7 @@ See [docs/MCP.md](docs/MCP.md).
 
 | You are | Pick | What you need |
 | --- | --- | --- |
-| A user | **Windows installer** — `QualiQuery_0.1.1_x64-setup.exe` (26.11 MiB) | nothing |
+| A user | **Windows installer** — `QualiQuery_0.1.2_x64-setup.exe` (26.16 MiB) | nothing |
 | Self-hosting | **Docker** — `docker compose up -d` → `http://127.0.0.1:8000` | Docker |
 | A developer | **Source** — `pip install -e . && qualiquery serve` | Python 3.11 / Node 18+ |
 
@@ -62,7 +62,7 @@ The desktop build listens on loopback only and lives in the tray. The Docker ima
 prebuilt UI and persists data in a named volume; Playwright is **not** included, so the two
 three browser-driven channels (NMPA, customs, patents) degrade to "not fetched" with an explicit
 reason. The Windows installer also ships no browser; source installs get them with
-`pip install -e ".[browser]"`. The desktop app (v0.1.1+) can check for updates under
+`pip install -e ".[browser]"`. The desktop app (v0.1.2+) can check for updates under
 Settings → Update, falling back to GitHub acceleration mirrors if direct GitHub is unreachable;
 see [docs/UPDATE.md](docs/UPDATE.md).
 
@@ -95,7 +95,7 @@ page-context session, and the CAC filing API turned out to support `keyword` fil
 
 - [docs/CAPABILITY.md](docs/CAPABILITY.md) — capability matrix (agency / mode / source × auto × realtime × CAPTCHA)
 - [docs/DESIGN.md](docs/DESIGN.md) — design decisions, including why some CAPTCHAs are not attacked
-- [docs/PACKAGING.md](docs/PACKAGING.md) — packaging notes and size ledger (44.6 MiB → 25.6 MiB for v0.1.0; v0.1.1 installer 26.11 MiB)
+- [docs/PACKAGING.md](docs/PACKAGING.md) — packaging notes and size ledger (44.6 MiB → 25.6 MiB for v0.1.0; v0.1.2 installer 26.16 MiB)
 - [docs/MCP.md](docs/MCP.md) — MCP setup for Claude Desktop / Cursor / Cline
 - [docs/FIELD-COVERAGE.md](docs/FIELD-COVERAGE.md) — per-channel field resolution, generated
 

@@ -1,23 +1,23 @@
 # 安装包体积账本与打包说明（PACKAGING）
 
 > 目标：把 Windows 一键安装包从 **44.6 MiB 压到 ≤30 MB**，且功能与测试不回退。
-> 结论：**达成**。当前 v0.1.1 安装包 = **27,378,268 字节（26.11 MiB）**，`pytest -q` = **412 passed**
-> （2026-12-23 实测）。打包后 sidecar 的更新配置接口已实测见 §10。
+> 结论：**达成**。当前 v0.1.2 安装包 = **27,427,269 字节（26.16 MiB）**，`pytest -q` = **428 passed**
+> （2026-12-26 实测）。打包后 sidecar 冒烟见 §11。
 >
-> **口径**：§1–§9 记录的是 2026-12-22 的 v0.1.0 实测账本（当时 `setup.exe` 26,814,417 B /
-> 25.57 MiB，`pytest` 339 passed）；保留下来用于说明体积来源与排除依据。**当前发布的 v0.1.1
-> 数据以本页顶部和 §10 为准**。
+> **口径**：§1–§10 记录 v0.1.0 / v0.1.1 的历史账本（v0.1.0 26,814,417 B / 25.57 MiB；
+> v0.1.1 27,378,268 B / 26.11 MiB），保留下来说明体积来源与排除依据。
+> **当前 v0.1.2 的数据以本页顶部和 §11 为准**。
 
-## v0.1.1 当前产物（2026-12-23 23:08 实测）
+## v0.1.2 当前产物（2026-12-26 20:57 实测）
 
 ```
-apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.1_x64-setup.exe
-  27,378,268 B  /  26.11 MiB   （2026-12-23 23:08 +08）
-  SHA256  E8804C7252F2CC8E38AB6635EA58D66B9EA0185F769FD24CF2175DD251D52138
+apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.2_x64-setup.exe
+  27,427,269 B  /  26.16 MiB   （2026-12-26 20:57 +08）
+  SHA256  8345F936537C13155F42BCE24363EA19BE27887117DC7C5B4A64195D8AAA508F
   SHA256SUMS.txt 与安装包、updater 清单三方一致
 ```
 
-同目录的 `.exe.sig` 是 Tauri updater 签名（内嵌公钥见 `tauri.conf.json → plugins.updater.pubkey`）。
+同目录 `.exe.sig` 是 Tauri updater 签名（内嵌公钥 `tauri.conf.json → plugins.updater.pubkey`）。
 构建产物不入库（`.gitignore` 已覆盖 `dist/`、`/build/`、`target/`）。
 
 ---
@@ -247,7 +247,7 @@ QUALIQUERY_WEB_DIST=$PWD/apps/web/dist qualiquery serve --host 0.0.0.0 --port 80
 ## 6. 复现与验收
 
 ```powershell
-# 1) 单测（412 个）
+# 1) 单测（428 个）
 python -m pytest tests -q
 
 # 2) 前端构建必须 exit 0
@@ -259,7 +259,7 @@ python -m PyInstaller scripts\qualiquery-server.spec --noconfirm
 
 # 4) 安装包
 scripts\desktop-build.ps1 -Bundles nsis
-(Get-Item apps\desktop\src-tauri\target\release\bundle\nsis\QualiQuery_0.1.1_x64-setup.exe).Length
+(Get-Item apps\desktop\src-tauri\target\release\bundle\nsis\QualiQuery_0.1.2_x64-setup.exe).Length
 ```
 
 冻结产物的可用性验证（每次出包都要做，直接对**要进安装包的那份二进制**跑）。
@@ -472,6 +472,25 @@ Get-FileHash .\QualiQuery_0.1.0_x64-setup.exe -Algorithm SHA256   # 对照上面
   因此**每次重打 sidecar 后必须跑一次冻结产物的 `/api/health` 或 `--help`**，不能只看 PyInstaller exit 0。
 - 未验证仍是同一张清单：干净 Windows VM 的安装/升级/卸载；v0.1.1 首发后下一版的真实
   「旧版 → 新版」 updater 全链路（本版只验证签名与清单，不制造假升级）。
+
+## 11. v0.1.2：PyPI 首发与安装包重建（2026-12-26）
+
+- 版本号 0.1.1 → **0.1.2**（pyproject / `__version__` / server.json / 注册表草稿 / 桌面与 Web 包 / tauri.conf / Cargo）。
+- **PyInstaller sidecar 重建**：`dist/qualiquery-server.exe`（同时复制到 `src-tauri/binaries/qualiquery-server-x86_64-pc-windows-msvc.exe` 与 `target/release/`）
+  = **25,001,343 B**（0.1.1 为 24,952,801 B，+48,542 B），构建于 2026-12-26 20:54；带上了最新 MCP/DSH 代码与包内 Skill 文件。
+  - `pyi-archive_viewer -l` 确认归档含 `qualiquery/skills/qualiquery/SKILL.md`（9,074 B）；`scripts/qualiquery-server.spec` 的 `datas` 已包含它。
+  - 仍然**不把 mcp optional extra 打进 sidecar**，桌面安装包不会因此变大；MCP/PyPI 走 `pip install "qualiquery[mcp]==0.1.2"` / `uvx`。
+  - **踩坑**：构建前把 conda 的 `DLLs` / `Library\bin` 放进 PATH（同 §10）；重建后必须用独立空 `QUALIQUERY_HOME` 跑 `/api/health`，不能只看 PyInstaller exit 0。
+- **NSIS 安装包重打**：`QualiQuery_0.1.2_x64-setup.exe` = **27,427,269 B / 26.16 MiB**（Tauri/NSIS 于 20:57 产出；0.1.1 为 27,378,268 B / 26.11 MiB，+49,001 B）；
+  `qualiquery-desktop.exe` = 6,729,216 B；`web-dist` = 1,336,434 B；`SHA256SUMS.txt` 已更新为上面的 SHA256。
+  `.exe.sig` = 440 B，独立 Ed25519 验证：文件签名 OK / trusted comment OK / 篡改 1 字节被拒。
+- **updater 清单**：`scripts/make-latest-json.py --version 0.1.2` 生成 `latest.json`、`latest-ghproxy-net.json`、`latest-gh-proxy-com.json`；`sha256` 与 `SHA256SUMS.txt` 一致；镜像 URL 前缀指向 `v0.1.2`；用 `pub_date=2026-12-26T13:00:00Z`（发布前文档示例的旧时间不影响安装）。
+- **打包后 sidecar 冒烟（2026-12-26）**：独立空 `QUALIQUERY_HOME` 启动 `target/release/qualiquery-server.exe`：
+  `/api/health` → `{"status":"ok","version":"0.1.2","sources":12}`；`/api/config` → `profile=desktop`、`editable` 含 `update`，
+  默认 `{auto_check:true, channel:stable, mirror:auto, endpoint:""}`；`PUT /api/config` 可改并回读；非法 `mirror` → 400；`/` → 200。
+- **测试**：`pytest -q` = **428 passed**（`tests/test_mcp_install.py` 77 项，含 DSH 连接器替换后的新测试）；Ruff 全绿；能力矩阵逐字节一致。
+- 发布：PyPI `qualiquery==0.1.2` 上传成功（wheel 240,550 B / sdist 280,346 B；`uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp-install --list-clients` 已验证）；GitHub Release `v0.1.2` 的资产为同次构建产物。
+- **未验证**：干净 Windows VM 安装/卸载；真实的 0.1.1→0.1.2 应用内自动更新；真实 GUI 客户端逐一点击安装按钮；DSH 连接器行写入后需重启 DSH 才现场验证工具列表。
 
 > ⚠️ **不要承诺「重新构建能得到同一个 SHA256」。** 实测同一棵树连续两次 PyInstaller
 > onefile 出包，字节就不同（24,952,278 / 24,953,180；加 `PYTHONHASHSEED=0` 后尺寸稳定在

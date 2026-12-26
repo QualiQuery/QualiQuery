@@ -13,9 +13,9 @@
   <img src="https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square" alt="FastAPI">
   <img src="https://img.shields.io/badge/Vue-3-42b883?style=flat-square" alt="Vue">
   <img src="https://img.shields.io/badge/NaiveUI-2-18a058?style=flat-square" alt="NaiveUI">
-  <img src="https://img.shields.io/badge/version-0.1.1-orange?style=flat-square" alt="Version">
-  <img src="https://img.shields.io/badge/tests-412%20passed-brightgreen?style=flat-square" alt="Tests">
-  <img src="https://img.shields.io/badge/installer-26.1%20MiB-blue?style=flat-square" alt="Installer">
+  <img src="https://img.shields.io/badge/version-0.1.2-orange?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/tests-428%20passed-brightgreen?style=flat-square" alt="Tests">
+  <img src="https://img.shields.io/badge/installer-26.16%20MiB-blue?style=flat-square" alt="Installer">
   <img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="License">
 </p>
 
@@ -27,20 +27,20 @@ QualiQuery 给 AI Agent 两件套：**MCP Server**（5 个只读查询工具）+
 只配 MCP 模型看得到参数，配上 Skill 才知道不把「没查成」误读成「没有资质」。
 
 ```bash
-# 在仓库根目录；[mcp] 必须带，否则 mcp 子命令缺依赖
-pip install -e ".[mcp]"
+# PyPI 0.1.2；[mcp] 必须带，否则 mcp 子命令缺依赖
+pip install "qualiquery[mcp]==0.1.2"
 qualiquery mcp-install        # 自动探测本机 AI 客户端并一键写入 MCP 配置 + Skill
 ```
 
 支持的客户端：Claude Code、Claude Desktop、Codex、Cursor、VS Code（Copilot）、Cline、Windsurf、Gemini CLI、DeepSeek Harness（DSH）。
 `--list-clients` 看本机检测结果，`--dry-run` 只看计划，`--client <name>` 只装一个，`--scope project` 写进当前仓库，`--uninstall` 撤销。每份配置文件改前备份 `.qualiquery.bak`，重复运行幂等。
 **只装 Skill**（已经配好 MCP 时）：`npx skills add QualiQuery/QualiQuery --skill qualiquery -a claude-code -a codex -a cursor -y`。
-**DSH**：已经装好的 DSH 不用手写配置——`qualiquery mcp-install --client dsh` 会生成一个本地 MCP+Skill bundle，在 DSH「插件 → 添加插件」里选这个目录 → 立即启用。完整说明（包括手动配置、各客户端路径、排错）见 [docs/MCP.md](docs/MCP.md)。
+**DSH**：走官方 **MCP 连接器（Connectors）**，不需要插件——`qualiquery mcp-install --client dsh` 会写一条 `mcp-server-qualiquery` 的 connector 行到 DSH profile 的 `cordis.patch.yml` 并安装 Skill；重启 DSH/新开会话后在「插件 → 连接器」查看（若没有 Connectors 标签，在实验性插件里启用）。完整说明（各客户端路径、手动配置、排错）见 [docs/MCP.md](docs/MCP.md)。
 
-[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF0gQCBnaXQraHR0cHM6Ly9naXRodWIuY29tL1F1YWxpUXVlcnkvUXVhbGlRdWVyeUB2MC4xLjEiLCJxdWFsaXF1ZXJ5IiwibWNwIl19)
-[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%2520%2540%2520git%252Bhttps%253A%252F%252Fgithub.com%252FQualiQuery%252FQualiQuery%2540v0.1.1%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS4yIiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.2%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
 
-> 上面两个按钮使用 `uvx --from "qualiquery[mcp] @ git+https://github.com/QualiQuery/QualiQuery@v0.1.1"`，**在 v0.1.1 tag 推送后生效**；需要本机有 `uv` 与 Git。没有网络/uv 就先用上面的 `mcp-install`。按钮会打开客户端的安装确认页，不会静默安装。
+> 上面两个按钮使用 PyPI 上的 `uvx --from "qualiquery[mcp]==0.1.2"`（需要本机有 `uv`）；会打开客户端的安装确认页，不会静默安装。也可用上面的 `mcp-install`。
 
 然后问它「北京百度网讯科技有限公司有什么资质」，它会调用 `quali_entity` 拿到
 ICP 备案 / 公安备案 / 算法与生成式 AI 备案 / 增值电信 / 食品与器械 / 海关 / 文旅 / 广电 / 专利
@@ -177,7 +177,7 @@ QualiQuery 在它们之上做一层**聚合与证据层**：
 
 | 你 | 选 | 命令 / 产物 | 需要什么 |
 | --- | --- | --- | --- |
-| 只想用 | **Windows 安装包** | Release 里的 `QualiQuery_0.1.1_x64-setup.exe`（**26.11 MiB**） | 什么都不用装 |
+| 只想用 | **Windows 安装包** | Release 里的 `QualiQuery_0.1.2_x64-setup.exe`（**26.16 MiB**） | 什么都不用装 |
 | 想跑在自己服务器 | **Docker** | `docker compose up -d` → `http://127.0.0.1:8000` | Docker |
 | 想改代码 | **源码** | `pip install -e . && qualiquery serve` | Python 3.11 / Node 18+ |
 
@@ -186,10 +186,10 @@ QualiQuery 在它们之上做一层**聚合与证据层**：
 双击安装即可，装完在开始菜单启动。托盘常驻，关窗口是收到托盘不是退出；设置里可开「开机自启」。
 桌面端固定只监听本机回环（`127.0.0.1`），不暴露端口，也没有「监听地址」这类配置。
 
-**自动更新（v0.1.1 起）**：打开「设置 → 更新」可检查、下载并安装新版；默认 GitHub 直连优先，
+**自动更新（v0.1.1 起，当前 0.1.2）**：打开「设置 → 更新」可检查、下载并安装新版；默认 GitHub 直连优先，
 失败后自动回退到实测可用的 GitHub 加速镜像（`ghproxy.net`、`gh-proxy.com`），也可在配置里固定
 某个源或填自定义清单。更新包安装前由桌面壳用内嵌公钥验签。v0.1.0 没有更新器，需手动安装一次
-v0.1.1，之后才能自动升级。详见 [docs/UPDATE.md](docs/UPDATE.md)。
+v0.1.2，之后才能自动升级。详见 [docs/UPDATE.md](docs/UPDATE.md)。
 
 #### Docker
 
@@ -236,8 +236,8 @@ scripts\desktop-build.ps1                  # 出 setup.exe（NSIS）
 
 ### 源码开发启动
 
-> 当前：21 个口径 / 22 个数据源，20 个口径可用；`pytest -q` 412 passed。
-> `uvx` 分发尚未提供。
+> 当前：21 个口径 / 22 个数据源，20 个口径可用；`pytest -q` 428 passed。
+> PyPI 已发布 `qualiquery==0.1.2`（MCP 用 `qualiquery[mcp]`）；`uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp` 或 `pip install "qualiquery[mcp]"` 即可。
 
 ```bash
 # 见上文「源码」三行；前端开发模式：
@@ -255,7 +255,7 @@ cp config.example.yml config.yml    # Windows: copy config.example.yml config.ym
 命令行还提供了两个自检入口：
 
 ```bash
-qualiquery version               # 0.1.1
+qualiquery version               # 0.1.2
 qualiquery sources               # 列出已注册的数据源及其通道 / TTL
 ```
 

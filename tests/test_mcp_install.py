@@ -7,7 +7,8 @@
 - JSON 顶层键/其它 server 保留、TOML 其它表/键/注释保留；
 - 幂等（第二次不重写、不备份）、备份文件内容；
 - 损坏或非预期结构不覆盖原文件；
-- DSH bundle 文件、package.json、cordis.patch.yml、index.js 与 profile 不被修改；
+- DSH 走官方 MCP Connector：向 profile 的 cordis.patch.yml 写入/更新/移除连接器行，
+  保留其它行与注释，不生成插件 bundle、不触碰 profile 的 package.json；
 - dry-run 不创建任何文件；uninstall 与安全删除；
 - detect_clients、_parse_args 与 main_from_args；
 """
@@ -15,7 +16,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 import tomllib
@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from qualiquery import __version__, mcp_install
+from qualiquery import mcp_install
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ALL_CLIENTS = list(mcp_install.CLIENT_NAMES)
@@ -71,6 +71,10 @@ def _main_parse(argv):
 
 def _backup(path: Path) -> Path:
     return path.with_name(path.name + mcp_install.BACKUP_SUFFIX)
+
+
+def _dsh_patch_path(home: Path) -> Path:
+    return home / ".dsh" / "profiles" / "desktop" / "cordis.patch.yml"
 
 
 # ---------------------------------------------------------------------------
@@ -860,16 +864,124 @@ def test_no_skill_installs_only_mcp_config(tmp_path, no_console_script):
 
 
 # ---------------------------------------------------------------------------
-# DSH 配置型 bundle
+# DSH：官方 MCP Connector（profile 的 cordis.patch.yml）
 # ---------------------------------------------------------------------------
 
+DSH_OTHER_ROWS = """# 用户顶部注释：必须保留
+- id: mcp
+  name: '@deepseek-ai/dsh-mcp-manager'
+  config:
+    servers:
+      other:
+        transport: stdio
+        command: other-mcp
+        args: []
 
-def test_dsh_install_generates_parseable_bundle_and_skill(tmp_path, monkeypatch, no_console_script):
+# 注释 A：属于 mcp-server-other
+- id: mcp-server-other
+  name: '@deepseek-ai/dsh-mcp-manager/server'
+  config:
+    serverName: other
+    transport: stdio
+    command: other-mcp
+    args:
+      - serve
+
+# 注释 C：属于 mcp-server-last
+- id: mcp-server-last
+  name: '@deepseek-ai/dsh-mcp-manager/server'
+  config:
+    serverName: last
+    transport: stdio
+    command: last-mcp
+    args: [mcp]
+"""
+
+DSH_STALE_PATCH = """# 用户顶部注释：必须保留
+- id: mcp
+  name: '@deepseek-ai/dsh-mcp-manager'
+  config:
+    servers:
+      other:
+        transport: stdio
+        command: other-mcp
+        args: []
+
+# 注释 A：属于 mcp-server-other
+- id: mcp-server-other
+  name: '@deepseek-ai/dsh-mcp-manager/server'
+  config:
+    serverName: other
+    transport: stdio
+    command: other-mcp
+    args:
+      - serve
+
+# 注释 B：在 qualiquery 行之前
+- id: mcp-server-qualiquery
+  name: '@deepseek-ai/dsh-mcp-manager/server'
+  config:
+    serverName: qualiquery
+    transport: stdio
+    command: stale-command
+    args: []
+    toolCallTimeoutMs: 1000
+# 注释 C：属于 mcp-server-last
+- id: mcp-server-last
+  name: '@deepseek-ai/dsh-mcp-manager/server'
+  config:
+    serverName: last
+    transport: stdio
+    command: last-mcp
+    args: [mcp]
+"""
+
+
+def _assert_dsh_connector_row(row, *, data_dir):
+    assert list(row) == ["id", "name", "config"]
+    assert row["id"] == "mcp-server-qualiquery"
+    assert row["name"] == "@deepseek-ai/dsh-mcp-manager/server"
+    assert row["name"] != "@deepseek-ai/dsh-mcp-client"
+    config = row["config"]
+    assert set(config) == {
+        "serverName",
+        "transport",
+        "command",
+        "args",
+        "env",
+        "cwd",
+        "toolCallTimeoutMs",
+    }
+    assert "enabled" not in config, "ServerRowConfig 不接受 enabled"
+    assert "name" not in config, "serverName 之外的 name 不应写进 config"
+    assert config["serverName"] == "qualiquery"
+    assert config["transport"] == "stdio"
+    expected = mcp_install.build_server_entry(data_dir)
+    assert config["command"] == expected["command"]
+    assert config["args"] == expected["args"]
+    assert config["env"] == expected["env"]
+    assert config["env"]["QUALIQUERY_HOME"] == str(data_dir)
+    assert config["env"]["PYTHONUTF8"] == "1"
+    assert config["cwd"] == str(data_dir)
+    assert config["toolCallTimeoutMs"] == 190000
+
+
+def test_dsh_install_writes_connector_row_to_profile_patch_and_skill(
+    tmp_path, monkeypatch, no_console_script
+):
     home = tmp_path / "home"
     home.mkdir()
-    profile = home / ".dsh" / "config.yml"
-    profile.parent.mkdir(parents=True)
-    profile.write_text("sentinel: true\n", encoding="utf-8")
+    dsh_root = home / ".dsh"
+    profile_dir = dsh_root / "profiles" / "desktop"
+    profile_dir.mkdir(parents=True)
+    # 这些文件不是本命令负责的，安装不得改动或新建插件清单
+    profile_package = profile_dir / "package.json"
+    profile_package_bytes = (
+        b'{"name": "dsh-profile", "dsh": {"profile": {"bundles": ["keep"]}}}\n'
+    )
+    profile_package.write_bytes(profile_package_bytes)
+    config_yml = dsh_root / "config.yml"
+    config_yml.write_text("sentinel: true\n", encoding="utf-8")
     project = tmp_path / "project"
     data_dir = tmp_path / "userdata" / "data"
 
@@ -886,121 +998,280 @@ def test_dsh_install_generates_parseable_bundle_and_skill(tmp_path, monkeypatch,
     result = results[0]
     assert result["ok"] is True, result.get("error")
     assert result["client"] == "dsh"
+    assert result["scope"] == "user"
     assert result["status"] == "installed"
     assert result["changed"] is True
 
-    bundle_dir = tmp_path / "userdata" / "dsh-bundle" / "qualiquery-dsh"
-    assert result["bundle_dir"] == str(bundle_dir)
-    assert result["config_path"] == str(bundle_dir / "cordis.patch.yml")
-    assert result["next_step"]
-    for needle in ("DSH", "插件", "plugin_manager", "install_bundle", str(bundle_dir)):
-        assert needle in result["next_step"]
-    assert result["note"]
-    assert data_dir.is_dir(), "cordis.patch.yml 的 cwd 必须实际存在"
-    assert not (home / ".dsh" / "dsh-bundle").exists()
+    patch_path = _dsh_patch_path(home)
+    assert patch_path.is_file()
+    assert result["config_path"] == str(patch_path)
+    assert result["mcp"]["path"] == str(patch_path)
+    assert result["mcp"]["action"] == "created"
+    assert result["mcp"]["changed"] is True
+    assert result["backup_path"] is None
+    assert result["connector_id"] == "mcp-server-qualiquery"
+    assert "bundle_dir" not in result and "bundle_files" not in result
+    for key in ("next_step", "note"):
+        assert result[key]
+        assert "plugin_manager" not in result[key]
+        assert "install_bundle" not in result[key]
+        assert "bundle" not in result[key]
+    assert "重启" in result["next_step"] and "连接器" in result["next_step"]
+    assert str(patch_path) in result["next_step"]
 
-    expected_files = set(mcp_install.DSH_BUNDLE_FILE_ORDER)
-    actual_files = {
-        path.relative_to(bundle_dir).as_posix() for path in bundle_dir.rglob("*") if path.is_file()
-    }
-    assert actual_files == expected_files
-    assert result["bundle_files"] == [
-        {"path": rel, "action": "created", "changed": True}
-        for rel in mcp_install.DSH_BUNDLE_FILE_ORDER
-    ]
-
-    package = json.loads((bundle_dir / "package.json").read_text(encoding="utf-8"))
-    assert package == {
-        "name": "qualiquery-dsh-bundle",
-        "version": __version__,
-        "private": True,
-        "type": "module",
-        "main": "./index.js",
-        "exports": {".": "./index.js", "./package.json": "./package.json"},
-        "files": ["index.js", "cordis.patch.yml", "assets"],
-        "dsh": {"bundle": {"patch": "./cordis.patch.yml"}},
-    }
-
-    patch = yaml.safe_load((bundle_dir / "cordis.patch.yml").read_text(encoding="utf-8"))
-    assert isinstance(patch, list) and len(patch) == 1
-    insert = patch[0]["insert"]
-    assert [item["id"] for item in insert] == ["qualiquery-mcp", "qualiquery-skill"]
-    mcp_item, skill_item = insert
-    assert mcp_item["name"] == "@deepseek-ai/dsh-mcp-client"
-    server_entry = mcp_install.build_server_entry(data_dir)
-    config = mcp_item["config"]
-    assert config["serverName"] == "qualiquery"
-    assert config["transport"] == "stdio"
-    assert config["command"] == server_entry["command"]
-    assert config["args"] == server_entry["args"]
-    assert config["cwd"] == str(data_dir)
-    assert config["env"] == {"QUALIQUERY_HOME": str(data_dir)}
-    assert config["failOnStartupError"] is True
-    assert config["toolCallTimeoutMs"] == 190000
-    assert skill_item == {
-        "id": "qualiquery-skill",
-        "name": "qualiquery-dsh-bundle",
-        "config": {},
-    }
+    rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
+    assert isinstance(rows, list) and len(rows) == 1
+    _assert_dsh_connector_row(rows[0], data_dir=data_dir)
 
     canonical = mcp_install.canonical_skill_path().read_bytes()
-    assert (bundle_dir / "assets" / "SKILL.md").read_bytes() == canonical
-    skill_dest = home / ".agents" / "skills" / "qualiquery" / "SKILL.md"
-    assert result["skill_path"] == str(skill_dest)
-    assert skill_dest.read_bytes() == canonical
+    skill = home / ".agents" / "skills" / "qualiquery" / "SKILL.md"
+    assert result["skill_path"] == str(skill)
+    assert skill.read_bytes() == canonical
+    assert result["skill"]["action"] == "created"
 
-    index_js = (bundle_dir / "index.js").read_text(encoding="utf-8")
-    for needle in (
-        "ctx.skills.register",
-        "export const inject = ['skills']",
-        "export const name = 'qualiquery-skill'",
-        "new URL('./assets/SKILL.md', import.meta.url)",
-        "source: 'bundled'",
-        "modelInvocable: true",
-        "userInvocable: true",
-        "name: 'qualiquery'",
+    # 只改 patch 和 Skill：profile 的插件清单、config.yml 未被触碰
+    assert profile_package.read_bytes() == profile_package_bytes
+    assert config_yml.read_text(encoding="utf-8") == "sentinel: true\n"
+    assert not (dsh_root / "package.json").exists()
+    assert not (tmp_path / "userdata" / "dsh-bundle").exists()
+    assert not (dsh_root / "dsh-bundle").exists()
+    assert not data_dir.exists()
+
+    report = mcp_install.format_report(
+        results, scope="user", data_dir=data_dir, dry_run=False
+    )
+    assert "配置: " in report and str(patch_path) in report
+    assert "下一步: " in report and "连接器" in report
+    assert "bundle" not in report
+
+
+def test_dsh_install_appends_row_preserving_other_rows_and_comments(
+    tmp_path, monkeypatch, no_console_script
+):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    patch_path.write_bytes(DSH_OTHER_ROWS.encode("utf-8"))
+    original_rows = yaml.safe_load(DSH_OTHER_ROWS)
+    original_bytes = patch_path.read_bytes()
+
+    result = _install(["dsh"], tmp_path)[0]
+    assert result["ok"] is True, result.get("error")
+    assert result["status"] == "installed"  # patch 更新 + Skill 新建
+    assert result["mcp"]["action"] == "updated"
+    assert result["backup_path"] == str(_backup(patch_path))
+    assert _backup(patch_path).read_bytes() == original_bytes
+
+    text = patch_path.read_text(encoding="utf-8")
+    assert text.startswith("# 用户顶部注释：必须保留\n")
+    for comment in ("# 注释 A：属于 mcp-server-other", "# 注释 C：属于 mcp-server-last"):
+        assert comment in text
+    for block in (
+        "      other:\n        transport: stdio\n        command: other-mcp\n        args: []",
+        "    args:\n      - serve",
+        "    args: [mcp]",
     ):
-        assert needle in index_js
-    meta, _ = mcp_install.parse_skill_frontmatter(canonical.decode("utf-8"))
-    assert f"description: {json.dumps(meta['description'], ensure_ascii=False)}" in index_js
+        assert block in text
+    rows = yaml.safe_load(text)
+    assert rows[:3] == original_rows
+    _assert_dsh_connector_row(rows[3], data_dir=tmp_path / "data")
 
-    # 只生成文件，不修改 DSH profile
-    assert profile.read_text(encoding="utf-8") == "sentinel: true\n"
-
-    first_files = {
-        rel: (bundle_dir / rel).read_bytes() for rel in mcp_install.DSH_BUNDLE_FILE_ORDER
-    }
+    # 重复安装：语义相同 → unchanged，不重写也不产生新备份
+    _backup(patch_path).unlink()
+    first_bytes = patch_path.read_bytes()
 
     def _fail_write(*_args, **_kwargs):
         raise AssertionError("幂等 DSH 安装不应重写文件")
 
     monkeypatch.setattr(mcp_install, "_atomic_write_bytes", _fail_write)
-    again = mcp_install.install_clients(
-        ["dsh"],
-        scope="user",
-        home=home,
-        project_root=project,
-        data_dir=data_dir,
-        env={},
-        platform=PLATFORM,
-    )
-    assert again[0]["ok"] is True
-    assert again[0]["status"] == "unchanged"
-    assert again[0]["changed"] is False
-    assert again[0]["actions"] == []
-    assert again[0]["bundle_dir"] == str(bundle_dir)
-    assert again[0]["next_step"] == result["next_step"]
-    for rel, data in first_files.items():
-        assert (bundle_dir / rel).read_bytes() == data
+    again = _install(["dsh"], tmp_path)[0]
+    assert again["ok"] is True
+    assert again["status"] == "unchanged"
+    assert again["changed"] is False
+    assert again["actions"] == []
+    assert again["mcp"]["action"] == "unchanged"
+    assert again["backup_path"] is None
+    assert again["skill"]["action"] == "unchanged"
+    assert patch_path.read_bytes() == first_bytes
+    assert not _backup(patch_path).exists()
 
 
-def test_dsh_project_scope_copies_skill_to_project_but_bundle_in_user_data(
-    tmp_path, no_console_script
+def test_dsh_install_replaces_existing_row_when_data_or_launcher_changes(
+    tmp_path, monkeypatch, no_console_script
 ):
     home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    patch_path.write_bytes(DSH_STALE_PATCH.encode("utf-8"))
+    original_rows = yaml.safe_load(DSH_STALE_PATCH)
+    original_ids = [row["id"] for row in original_rows]
+    data_a = tmp_path / "data-a"
+    data_b = tmp_path / "data-b"
+
+    first = _install(["dsh"], tmp_path, data_dir=data_a)[0]
+    assert first["ok"] is True, first.get("error")
+    assert first["status"] == "installed"  # 连接器行更新 + Skill 新建
+    assert first["mcp"]["action"] == "updated"
+    assert first["backup_path"] == str(_backup(patch_path))
+    assert _backup(patch_path).read_bytes() == DSH_STALE_PATCH.encode("utf-8")
+    rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
+    assert [row["id"] for row in rows] == original_ids
+    for index in (0, 1, 3):
+        assert rows[index] == original_rows[index]
+    _assert_dsh_connector_row(rows[2], data_dir=data_a)
+    text = patch_path.read_text(encoding="utf-8")
+    assert text.startswith("# 用户顶部注释：必须保留\n")
+    assert "# 注释 A：属于 mcp-server-other" in text
+    assert "# 注释 B：在 qualiquery 行之前" in text
+    assert "# 注释 C：属于 mcp-server-last" in text
+    assert "stale-command" not in text
+
+    # 同一 data_dir 再次安装 → unchanged，不重写、不备份
+    first_bytes = patch_path.read_bytes()
+    _backup(patch_path).unlink()
+    again = _install(["dsh"], tmp_path, data_dir=data_a)[0]
+    assert again["ok"] is True
+    assert again["status"] == "unchanged"
+    assert again["changed"] is False
+    assert again["mcp"]["action"] == "unchanged"
+    assert again["backup_path"] is None
+    assert patch_path.read_bytes() == first_bytes
+    assert not _backup(patch_path).exists()
+
+    # data_dir 变化 → 原地替换连接器行并备份
+    updated = _install(["dsh"], tmp_path, data_dir=data_b)[0]
+    assert updated["ok"] is True, updated.get("error")
+    assert updated["status"] == "updated"
+    assert updated["changed"] is True
+    assert updated["mcp"]["action"] == "updated"
+    assert updated["skill"]["action"] == "unchanged"
+    assert updated["backup_path"] == str(_backup(patch_path))
+    assert _backup(patch_path).read_bytes() == first_bytes
+    rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
+    assert len(rows) == len(original_rows)
+    assert [row["id"] for row in rows] == original_ids
+    for index in (0, 1, 3):
+        assert rows[index] == original_rows[index]
+    _assert_dsh_connector_row(rows[2], data_dir=data_b)
+    text = patch_path.read_text(encoding="utf-8")
+    assert text.startswith("# 用户顶部注释：必须保留\n")
+    assert "# 注释 B：在 qualiquery 行之前" in text
+    assert "# 注释 C：属于 mcp-server-last" in text
+
+    # launcher 变化（console script）→ 再次替换
+    script = tmp_path / "Scripts" / mcp_install._console_script_candidates()[0]
+    script.parent.mkdir(parents=True)
+    script.write_text("", encoding="utf-8")
+    monkeypatch.setattr(mcp_install, "_find_console_script", lambda: script)
+    before_launcher = patch_path.read_bytes()
+    replaced = _install(["dsh"], tmp_path, data_dir=data_b)[0]
+    assert replaced["ok"] is True, replaced.get("error")
+    assert replaced["status"] == "updated"
+    assert replaced["backup_path"] == str(_backup(patch_path))
+    assert _backup(patch_path).read_bytes() == before_launcher
+    rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
+    assert [row["id"] for row in rows] == original_ids
+    _assert_dsh_connector_row(rows[2], data_dir=data_b)
+    assert rows[2]["config"]["command"] == str(script)
+    assert rows[2]["config"]["args"] == ["mcp"]
+
+    _backup(patch_path).unlink()
+    final_bytes = patch_path.read_bytes()
+    final = _install(["dsh"], tmp_path, data_dir=data_b)[0]
+    assert final["status"] == "unchanged"
+    assert patch_path.read_bytes() == final_bytes
+    assert not _backup(patch_path).exists()
+
+
+@pytest.mark.parametrize(
+    "bad_text",
+    [
+        "- id: [unterminated\n",
+        "keep: true\n",
+        "just-a-scalar\n",
+        "[1, 2\n",
+    ],
+    ids=["broken-yaml", "top-level-mapping", "top-level-scalar", "unclosed-flow"],
+)
+def test_dsh_install_refuses_corrupt_or_non_list_yaml(tmp_path, no_console_script, bad_text):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    patch_path.write_text(bad_text, encoding="utf-8")
+    original = patch_path.read_bytes()
+
+    result = _install(["dsh"], tmp_path)[0]
+    assert result["ok"] is False
+    assert result["status"] == "error"
+    assert result["changed"] is False
+    assert result["error"]
+    assert ("YAML" in result["error"]) or ("顶层" in result["error"])
+    assert result["config_path"] == str(patch_path)
+    assert patch_path.read_bytes() == original
+    assert not _backup(patch_path).exists()
+    assert not (home / ".agents").exists(), "配置失败时不应安装 Skill"
+
+
+def test_dsh_install_handles_empty_list_or_comment_only_patch(tmp_path, no_console_script):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    patch_path.write_text("# 仅注释\n\n[]  # 结尾注释\n", encoding="utf-8")
+
+    result = _install(["dsh"], tmp_path)[0]
+    assert result["ok"] is True, result.get("error")
+    assert result["status"] == "installed"  # 空列表被替换 + Skill 新建
+    assert result["mcp"]["action"] == "updated"
+    assert result["backup_path"] == str(_backup(patch_path))
+    text = patch_path.read_text(encoding="utf-8")
+    assert "# 仅注释" in text
+    assert "# 结尾注释" in text
+    rows = yaml.safe_load(text)
+    assert len(rows) == 1
+    _assert_dsh_connector_row(rows[0], data_dir=tmp_path / "data")
+
+    empty_home = tmp_path / "empty-home"
+    empty_patch = _dsh_patch_path(empty_home)
+    empty_patch.parent.mkdir(parents=True)
+    empty_patch.write_text("", encoding="utf-8")
+    result = _install(["dsh"], tmp_path, home=empty_home)[0]
+    assert result["ok"] is True, result.get("error")
+    assert result["status"] == "installed"
+    assert result["mcp"]["action"] == "updated"
+    rows = yaml.safe_load(empty_patch.read_text(encoding="utf-8"))
+    assert len(rows) == 1
+    _assert_dsh_connector_row(rows[0], data_dir=tmp_path / "data")
+
+
+def test_dsh_install_refuses_foreign_row_with_same_id(tmp_path, no_console_script):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    foreign = (
+        "- id: mcp-server-qualiquery\n"
+        "  name: '@deepseek-ai/dsh-someone-else/server'\n"
+        "  config:\n"
+        "    serverName: qualiquery\n"
+    )
+    patch_path.write_text(foreign, encoding="utf-8")
+    original = patch_path.read_bytes()
+
+    result = _install(["dsh"], tmp_path)[0]
+    assert result["ok"] is False
+    assert result["status"] == "error"
+    assert result["changed"] is False
+    assert "mcp-server-qualiquery" in result["error"]
+    assert patch_path.read_bytes() == original
+    assert not _backup(patch_path).exists()
+    assert not (home / ".agents").exists()
+
+
+def test_dsh_scope_user_and_project_skill_paths_and_no_skill(tmp_path, no_console_script):
+    home = tmp_path / "home"
     project = tmp_path / "project"
-    data_dir = tmp_path / "userdata" / "data"
-    results = mcp_install.install_clients(
+    data_dir = tmp_path / "data"
+
+    project_result = mcp_install.install_clients(
         ["dsh"],
         scope="project",
         home=home,
@@ -1008,40 +1279,146 @@ def test_dsh_project_scope_copies_skill_to_project_but_bundle_in_user_data(
         data_dir=data_dir,
         env={},
         platform=PLATFORM,
+    )[0]
+    assert project_result["ok"] is True, project_result.get("error")
+    assert project_result["client"] == "dsh"
+    assert project_result["scope"] == "project"
+    assert project_result["status"] == "installed"
+    patch_path = _dsh_patch_path(home)
+    assert project_result["config_path"] == str(patch_path), "project scope 也写 profile patch"
+    assert patch_path.is_file()
+    _assert_dsh_connector_row(
+        yaml.safe_load(patch_path.read_text(encoding="utf-8"))[0], data_dir=data_dir
     )
-    result = results[0]
-    assert result["ok"] is True, result.get("error")
-    assert result["status"] == "installed"
-    bundle_dir = tmp_path / "userdata" / "dsh-bundle" / "qualiquery-dsh"
-    assert result["bundle_dir"] == str(bundle_dir)
-    assert (bundle_dir / "package.json").is_file()
-    skill = project / ".agents" / "skills" / "qualiquery" / "SKILL.md"
-    assert result["skill_path"] == str(skill)
-    assert skill.read_bytes() == mcp_install.canonical_skill_path().read_bytes()
+    canonical = mcp_install.canonical_skill_path().read_bytes()
+    project_skill = project / ".agents" / "skills" / "qualiquery" / "SKILL.md"
+    assert project_result["skill_path"] == str(project_skill)
+    assert project_skill.read_bytes() == canonical
     assert not (home / ".agents" / "skills" / "qualiquery" / "SKILL.md").exists()
+    assert (
+        mcp_install.client_config_path(
+            "dsh",
+            "project",
+            home=home,
+            project_root=project,
+            env={},
+            platform=PLATFORM,
+        )
+        == patch_path
+    )
 
-
-def test_dsh_no_skill_still_generates_complete_bundle(tmp_path, no_console_script):
-    home = tmp_path / "home"
-    data_dir = tmp_path / "userdata" / "data"
-    results = mcp_install.install_clients(
+    # 连接器行是 profile 级、与 scope 无关；换 scope 仅影响 Skill 位置
+    user_result = mcp_install.install_clients(
         ["dsh"],
         scope="user",
         home=home,
-        project_root=tmp_path / "project",
+        project_root=project,
+        data_dir=data_dir,
+        env={},
+        platform=PLATFORM,
+    )[0]
+    assert user_result["ok"] is True, user_result.get("error")
+    assert user_result["config_path"] == str(patch_path)
+    assert user_result["mcp"]["action"] == "unchanged"
+    user_skill = home / ".agents" / "skills" / "qualiquery" / "SKILL.md"
+    assert user_result["skill_path"] == str(user_skill)
+    assert user_result["skill"]["action"] == "created"
+    assert user_skill.read_bytes() == canonical
+
+    # --no-skill：只写/更新连接器行，不安装 Skill
+    no_skill_home = tmp_path / "home-no-skill"
+    no_skill = mcp_install.install_clients(
+        ["dsh"],
+        scope="user",
+        home=no_skill_home,
+        project_root=project,
         data_dir=data_dir,
         install_skill=False,
         env={},
         platform=PLATFORM,
+    )[0]
+    assert no_skill["ok"] is True, no_skill.get("error")
+    assert no_skill["status"] == "installed"
+    assert no_skill["skill_path"] is None
+    assert no_skill["skill"] is None
+    assert _dsh_patch_path(no_skill_home).is_file()
+    assert not (no_skill_home / ".agents").exists()
+
+
+def test_dsh_patch_path_env_precedence_and_install_uses_env(tmp_path, no_console_script):
+    home = tmp_path / "home"
+    project = tmp_path / "project"
+    dsh_home = tmp_path / "custom-dsh"
+    profile_dir = tmp_path / "custom-profile"
+
+    assert mcp_install.dsh_profile_patch_path(home, {}) == _dsh_patch_path(home)
+    assert mcp_install.dsh_profile_patch_path(home, {"DSH_HOME": str(dsh_home)}) == (
+        dsh_home / "profiles" / "desktop" / "cordis.patch.yml"
     )
-    result = results[0]
+    assert mcp_install.dsh_profile_patch_path(
+        home, {"DSH_HOME": str(dsh_home), "DSH_PROFILE": "work"}
+    ) == (dsh_home / "profiles" / "work" / "cordis.patch.yml")
+    assert mcp_install.dsh_profile_patch_path(
+        home,
+        {
+            "DSH_HOME": str(dsh_home),
+            "DSH_PROFILE": "work",
+            "DSH_PROFILE_DIR": str(profile_dir),
+        },
+    ) == (profile_dir / "cordis.patch.yml")
+    # 相对路径环境变量不参与定位，回退到默认 home/.dsh/profiles/desktop
+    assert mcp_install.dsh_profile_patch_path(
+        home, {"DSH_HOME": "relative-dsh", "DSH_PROFILE_DIR": "relative-profile"}
+    ) == _dsh_patch_path(home)
+    assert mcp_install.client_config_path(
+        "dsh",
+        "user",
+        home=home,
+        project_root=project,
+        env={"DSH_PROFILE_DIR": str(profile_dir)},
+        platform=PLATFORM,
+    ) == (profile_dir / "cordis.patch.yml")
+
+    # install 优先用 DSH_PROFILE_DIR，不碰 DSH_HOME 或 home/.dsh
+    data_dir = tmp_path / "data"
+    result = _install(
+        ["dsh"],
+        tmp_path,
+        env={"DSH_PROFILE_DIR": str(profile_dir), "DSH_HOME": str(dsh_home)},
+    )[0]
     assert result["ok"] is True, result.get("error")
-    assert result["skill_path"] is None
-    assert result["skill"] is None
-    bundle_dir = tmp_path / "userdata" / "dsh-bundle" / "qualiquery-dsh"
-    for rel in mcp_install.DSH_BUNDLE_FILE_ORDER:
-        assert (bundle_dir / rel).is_file()
-    assert not (home / ".agents").exists()
+    patch_path = profile_dir / "cordis.patch.yml"
+    assert result["config_path"] == str(patch_path)
+    assert patch_path.is_file()
+    assert not (dsh_home / "profiles").exists()
+    assert not _dsh_patch_path(home).exists()
+    _assert_dsh_connector_row(
+        yaml.safe_load(patch_path.read_text(encoding="utf-8"))[0], data_dir=data_dir
+    )
+
+    # install 用 DSH_HOME + DSH_PROFILE；Skill 仍按 scope 放 home
+    home2 = tmp_path / "home2"
+    result = _install(
+        ["dsh"], tmp_path, home=home2, env={"DSH_HOME": str(dsh_home), "DSH_PROFILE": "work"}
+    )[0]
+    assert result["ok"] is True, result.get("error")
+    work_patch = dsh_home / "profiles" / "work" / "cordis.patch.yml"
+    assert result["config_path"] == str(work_patch)
+    assert work_patch.is_file()
+    assert result["skill_path"] == str(home2 / ".agents" / "skills" / "qualiquery" / "SKILL.md")
+    assert result["skill_path"] and Path(result["skill_path"]).is_file()
+
+    # uninstall 也从同一 env 定位
+    removed = _uninstall(
+        ["dsh"],
+        tmp_path,
+        home=home2,
+        env={"DSH_HOME": str(dsh_home), "DSH_PROFILE": "work"},
+    )[0]
+    assert removed["ok"] is True, removed.get("error")
+    assert removed["status"] == "uninstalled"
+    assert yaml.safe_load(work_patch.read_text(encoding="utf-8")) == []
+    assert not (home2 / ".agents" / "skills" / "qualiquery" / "SKILL.md").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -1077,6 +1454,7 @@ def test_dry_run_plans_every_client_and_creates_nothing(tmp_path, no_console_scr
     assert not project.exists()
     assert not data_dir.exists()
     assert not (tmp_path / "dsh-bundle").exists()
+    assert not (home / ".dsh").exists()
 
 
 def test_dry_run_with_existing_config_plans_update_without_writing(tmp_path, no_console_script):
@@ -1239,56 +1617,240 @@ def test_uninstall_codex_toml_preserves_other_content(tmp_path, no_console_scrip
     assert again[0]["changed"] is False
 
 
-def test_uninstall_dsh_removes_bundle_and_skill_but_not_profile(tmp_path, no_console_script):
+@pytest.mark.parametrize(
+    ("label", "text"),
+    [
+        ("corrupt-yaml", "- id: [unterminated\n"),
+        ("top-level-mapping", "keep: true\n"),
+        (
+            "foreign-module",
+            "- id: mcp-server-qualiquery\n"
+            "  name: '@deepseek-ai/dsh-someone-else/server'\n"
+            "  config: {}\n",
+        ),
+        (
+            "missing-name",
+            "- id: mcp-server-qualiquery\n"
+            "  config:\n"
+            "    serverName: qualiquery\n",
+        ),
+        (
+            "unexpected-config-structure",
+            "- id: mcp-server-qualiquery\n"
+            "  name: '@deepseek-ai/dsh-mcp-manager/server'\n"
+            "  config: not-a-mapping\n",
+        ),
+    ],
+)
+def test_dsh_uninstall_refuses_broken_or_foreign_patch(
+    tmp_path, no_console_script, label, text
+):
     home = tmp_path / "home"
-    profile = home / ".dsh" / "config.yml"
-    profile.parent.mkdir(parents=True)
-    profile.write_text("sentinel: true\n", encoding="utf-8")
-    data_dir = tmp_path / "userdata" / "data"
-    _install(["dsh"], tmp_path, data_dir=data_dir, home=home)
-    bundle_dir = tmp_path / "userdata" / "dsh-bundle" / "qualiquery-dsh"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    patch_path.write_text(text, encoding="utf-8")
+    original = patch_path.read_bytes()
     skill = home / ".agents" / "skills" / "qualiquery" / "SKILL.md"
-    assert bundle_dir.is_dir()
-    assert skill.is_file()
+    skill.parent.mkdir(parents=True)
+    canonical = mcp_install.canonical_skill_path().read_bytes()
+    skill.write_bytes(canonical)
 
-    results = _uninstall(["dsh"], tmp_path, data_dir=data_dir, home=home)
-    result = results[0]
+    result = _uninstall(["dsh"], tmp_path, home=home)[0]
+    assert result["ok"] is False, label
+    assert result["status"] == "error"
+    assert result["changed"] is False
+    assert result["error"]
+    assert result["config_path"] == str(patch_path)
+    assert patch_path.read_bytes() == original
+    assert not _backup(patch_path).exists()
+    assert skill.read_bytes() == canonical, "配置报错时不应删除 Skill"
+
+
+def test_dsh_uninstall_not_installed_when_patch_or_row_absent(tmp_path, no_console_script):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    result = _uninstall(["dsh"], tmp_path, home=home)[0]
+    assert result["ok"] is True
+    assert result["status"] == "not-installed"
+    assert result["changed"] is False
+    assert result["actions"] == []
+    assert result["mcp"]["action"] == "not-present"
+    assert not patch_path.exists()
+    assert not patch_path.parent.exists()
+    assert not _backup(patch_path).exists()
+
+    patch_path.parent.mkdir(parents=True)
+    patch_path.write_bytes(DSH_OTHER_ROWS.encode("utf-8"))
+    original = patch_path.read_bytes()
+    result = _uninstall(["dsh"], tmp_path, home=home)[0]
+    assert result["ok"] is True
+    assert result["status"] == "not-installed"
+    assert result["changed"] is False
+    assert result["mcp"]["action"] == "not-present"
+    assert patch_path.read_bytes() == original
+    assert not _backup(patch_path).exists()
+
+
+def test_dsh_uninstall_removes_connector_row_and_skill_keeps_other_rows_and_comments(
+    tmp_path, no_console_script
+):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    patch_path.write_bytes(DSH_STALE_PATCH.encode("utf-8"))
+    data_dir = tmp_path / "userdata" / "data"
+    original_rows = yaml.safe_load(DSH_STALE_PATCH)
+
+    installed = _install(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert installed["ok"] is True, installed.get("error")
+    skill = home / ".agents" / "skills" / "qualiquery" / "SKILL.md"
+    assert skill.is_file()
+    pre_uninstall = patch_path.read_bytes()
+    # 旧版本留下的插件 bundle 目录不由本命令管理，卸载不应删除或改动
+    legacy_bundle = tmp_path / "userdata" / "dsh-bundle" / "qualiquery-dsh"
+    legacy_bundle.mkdir(parents=True)
+    legacy_marker = legacy_bundle / "package.json"
+    legacy_marker.write_text('{"name": "qualiquery-dsh-bundle"}', encoding="utf-8")
+
+    result = _uninstall(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
     assert result["ok"] is True, result.get("error")
     assert result["status"] == "uninstalled"
     assert result["changed"] is True
-    assert result["bundle_dir"] == str(bundle_dir)
-    assert result["mcp"]["action"] == "removed"
+    assert result["config_path"] == str(patch_path)
+    assert result["connector_id"] == "mcp-server-qualiquery"
+    assert result["mcp"] == {
+        "path": str(patch_path),
+        "action": "updated",
+        "changed": True,
+        "backup_path": str(_backup(patch_path)),
+    }
+    assert result["backup_path"] == str(_backup(patch_path))
+    assert _backup(patch_path).read_bytes() == pre_uninstall
     assert result["skill"]["action"] == "removed"
-    assert not bundle_dir.exists()
-    assert not bundle_dir.parent.exists()
     assert not skill.exists()
     assert not skill.parent.exists()
-    assert profile.read_text(encoding="utf-8") == "sentinel: true\n"
 
-    again = _uninstall(["dsh"], tmp_path, data_dir=data_dir, home=home)
-    assert again[0]["ok"] is True
-    assert again[0]["status"] == "not-installed"
-    assert again[0]["changed"] is False
-    assert profile.read_text(encoding="utf-8") == "sentinel: true\n"
+    text = patch_path.read_text(encoding="utf-8")
+    rows = yaml.safe_load(text)
+    expected_rows = [row for row in original_rows if row["id"] != "mcp-server-qualiquery"]
+    assert rows == expected_rows
+    assert [row["id"] for row in rows] == ["mcp", "mcp-server-other", "mcp-server-last"]
+    assert "mcp-server-qualiquery" not in text
+    assert "stale-command" not in text
+    assert text.startswith("# 用户顶部注释：必须保留\n")
+    for needle in (
+        "# 注释 A：属于 mcp-server-other",
+        "# 注释 B：在 qualiquery 行之前",
+        "# 注释 C：属于 mcp-server-last",
+        "    serverName: other\n",
+        "      other:\n        transport: stdio\n        command: other-mcp\n        args: []",
+        "    args:\n      - serve",
+        "    serverName: last\n",
+        "    command: last-mcp\n",
+        "    args: [mcp]",
+    ):
+        assert needle in text
+    assert legacy_marker.read_text(encoding="utf-8") == '{"name": "qualiquery-dsh-bundle"}'
+    assert legacy_bundle.is_dir()
+
+    # 再次卸载：配置 not-present、Skill 不存在 → not-installed，patch 不变、不再备份
+    patch_bytes = patch_path.read_bytes()
+    _backup(patch_path).unlink()
+    again = _uninstall(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert again["ok"] is True
+    assert again["status"] == "not-installed"
+    assert again["changed"] is False
+    assert again["actions"] == []
+    assert again["mcp"]["action"] == "not-present"
+    assert again["skill"]["action"] == "not-present"
+    assert patch_path.read_bytes() == patch_bytes
+    assert not _backup(patch_path).exists()
 
 
-def test_uninstall_refuses_unverified_dsh_bundle_directory(tmp_path, no_console_script):
-    data_dir = tmp_path / "userdata" / "data"
-    bundle_dir = tmp_path / "userdata" / "dsh-bundle" / "qualiquery-dsh"
-    bundle_dir.mkdir(parents=True)
-    (bundle_dir / "package.json").write_text(
-        json.dumps({"name": "not-qualiquery"}), encoding="utf-8"
+def test_dsh_uninstall_on_fresh_install_writes_empty_list_and_is_idempotent(
+    tmp_path, no_console_script
+):
+    home = tmp_path / "home"
+    data_dir = tmp_path / "data"
+    installed = _install(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert installed["ok"] is True, installed.get("error")
+    patch_path = _dsh_patch_path(home)
+    skill = home / ".agents" / "skills" / "qualiquery" / "SKILL.md"
+    assert skill.is_file()
+
+    result = _uninstall(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert result["ok"] is True, result.get("error")
+    assert result["status"] == "uninstalled"
+    assert result["skill"]["action"] == "removed"
+    assert not skill.exists()
+    text = patch_path.read_text(encoding="utf-8")
+    assert yaml.safe_load(text) == []
+    assert text.strip() == "[]"
+    assert _backup(patch_path).read_text(encoding="utf-8").startswith(
+        "- id: mcp-server-qualiquery"
     )
-    marker = bundle_dir / "keep.txt"
-    marker.write_text("keep", encoding="utf-8")
 
-    results = _uninstall(["dsh"], tmp_path, data_dir=data_dir)
-    result = results[0]
-    assert result["ok"] is False
-    assert result["status"] == "error"
-    assert "拒绝删除" in result["error"]
-    assert bundle_dir.is_dir()
-    assert marker.read_text(encoding="utf-8") == "keep"
+    again = _uninstall(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert again["ok"] is True
+    assert again["status"] == "not-installed"
+    assert again["changed"] is False
+    assert again["mcp"]["action"] == "not-present"
+    assert again["skill"]["action"] == "not-present"
+    assert patch_path.read_text(encoding="utf-8") == text
+
+
+def test_dsh_uninstall_keeps_comments_when_no_rows_remain(tmp_path, no_console_script):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    patch_path.write_text("# 仅保留的注释\n", encoding="utf-8")
+    installed = _install(["dsh"], tmp_path, home=home)[0]
+    assert installed["ok"] is True, installed.get("error")
+    assert "# 仅保留的注释" in patch_path.read_text(encoding="utf-8")
+
+    result = _uninstall(["dsh"], tmp_path, home=home)[0]
+    assert result["ok"] is True, result.get("error")
+    assert result["status"] == "uninstalled"
+    text = patch_path.read_text(encoding="utf-8")
+    assert "# 仅保留的注释" in text
+    assert yaml.safe_load(text) == []
+
+
+def test_dsh_dry_run_install_and_uninstall_do_not_write(tmp_path, no_console_script):
+    home = tmp_path / "home"
+    data_dir = tmp_path / "data"
+    skill_path = home / ".agents" / "skills" / "qualiquery" / "SKILL.md"
+    patch_path = _dsh_patch_path(home)
+
+    planned = _install(["dsh"], tmp_path, home=home, data_dir=data_dir, dry_run=True)[0]
+    assert planned["ok"] is True, planned.get("error")
+    assert planned["status"] == "planned"
+    assert planned["changed"] is True
+    assert planned["config_path"] == str(patch_path)
+    assert planned["mcp"]["action"] == "would-create"
+    assert planned["mcp"]["backup_path"] is None
+    assert planned["skill"]["action"] == "would-create"
+    assert planned["actions"] == [
+        f"would create: {patch_path}",
+        f"would create: {skill_path}",
+    ]
+    assert not home.exists()
+    assert not data_dir.exists()
+
+    installed = _install(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert installed["ok"] is True, installed.get("error")
+    patch_before = patch_path.read_bytes()
+    skill_before = skill_path.read_bytes()
+
+    planned_u = _uninstall(["dsh"], tmp_path, home=home, data_dir=data_dir, dry_run=True)[0]
+    assert planned_u["ok"] is True, planned_u.get("error")
+    assert planned_u["status"] == "would-uninstall"
+    assert planned_u["mcp"]["action"] == "would-update"
+    assert planned_u["mcp"]["backup_path"] == str(_backup(patch_path))
+    assert planned_u["skill"]["action"] == "would-remove"
+    assert patch_path.read_bytes() == patch_before
+    assert skill_path.read_bytes() == skill_before
+    assert not _backup(patch_path).exists()
 
 
 # ---------------------------------------------------------------------------
@@ -1346,6 +1908,18 @@ def test_detect_clients_honors_appdata_and_dsh_home_env(tmp_path):
     dsh_home.mkdir()
     assert "dsh" in mcp_install.detect_clients(
         home, env={"DSH_HOME": str(dsh_home)}, platform=PLATFORM
+    )
+    dsh_profile_dir = tmp_path / "custom-profile"
+    assert "dsh" not in mcp_install.detect_clients(
+        home, env={"DSH_PROFILE_DIR": str(dsh_profile_dir)}, platform=PLATFORM
+    )
+    dsh_profile_dir.mkdir()
+    assert "dsh" in mcp_install.detect_clients(
+        home, env={"DSH_PROFILE_DIR": str(dsh_profile_dir)}, platform=PLATFORM
+    )
+    assert "dsh" not in mcp_install.detect_clients(
+        home, env={"DSH_PROFILE_DIR": "relative-profile", "DSH_HOME": "relative-dsh"},
+        platform=PLATFORM,
     )
 
 
@@ -1506,7 +2080,8 @@ def test_main_from_args_list_clients_json_and_human(tmp_path, capsys):
         assert isinstance(item["detected"], bool)
     assert not payload["supported"][0]["detected"]
     assert payload["data_dir"]
-    assert payload["dsh_bundle_dir"]
+    assert payload["dsh_patch_path"] == str(_dsh_patch_path(home))
+    assert "dsh_bundle_dir" not in payload
 
     args_human = _main_parse(["mcp-install", "--list-clients"])
     code = mcp_install.main_from_args(args_human, home=home, env={}, platform=PLATFORM)
@@ -1516,6 +2091,8 @@ def test_main_from_args_list_clients_json_and_human(tmp_path, capsys):
     for name in mcp_install.CLIENT_NAMES:
         assert name in out
     assert "已检测到: codex, gemini" in out
+    assert "DSH connector 将写入" in out and str(_dsh_patch_path(home)) in out
+    assert "bundle" not in out
     assert not (home / ".agents").exists()
 
 
@@ -1607,8 +2184,17 @@ def test_main_from_args_all_project_scope_skips_user_only_clients(
     assert (project / ".mcp.json").is_file()
     assert (project / ".codex" / "config.toml").is_file()
     assert (project / ".gemini" / "settings.json").is_file()
-    bundle_dir = home / "AppData" / "Local" / "QualiQuery" / "dsh-bundle" / "qualiquery-dsh"
-    assert (bundle_dir / "package.json").is_file()
+    patch_path = _dsh_patch_path(home)
+    assert patch_path.is_file()
+    rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
+    assert [row["id"] for row in rows] == ["mcp-server-qualiquery"]
+    _assert_dsh_connector_row(rows[0], data_dir=data_dir)
+    assert not (home / ".dsh" / "package.json").exists()
+    assert not (home / "AppData" / "Local" / "QualiQuery" / "dsh-bundle").exists()
+    assert (
+        project / ".agents" / "skills" / "qualiquery" / "SKILL.md"
+    ).is_file(), "project scope 的 Skill 写项目目录"
+    assert not (home / ".agents").exists(), "project scope 不应写 user 级 Skill"
     assert not (home / ".cursor").exists()
 
 
@@ -1646,7 +2232,7 @@ def test_main_from_args_uninstall_and_no_skill(tmp_path, capsys, no_console_scri
     assert skill.is_file(), "--no-skill 卸载时不应删除 Skill"
 
 # ---------------------------------------------------------------------------
-# 审查回归：保留用户自定义字段 / env 覆盖 / DSH symlink 防护
+# 审查回归：保留用户自定义字段 / env 覆盖 / DSH Connector CLI 报告
 # ---------------------------------------------------------------------------
 
 
@@ -1721,27 +2307,92 @@ def test_copilot_home_and_codex_home_overrides(tmp_path):
     assert "vscode" in detected and "codex" in detected
 
 
-def test_dsh_bundle_refuses_nested_symlink_escape(tmp_path, no_console_script):
+def test_main_from_args_dsh_connector_json_and_human_report(
+    tmp_path, capsys, no_console_script
+):
     home = tmp_path / "home"
-    user_root = home / "AppData" / "Local" / "QualiQuery"
-    _install(["dsh"], tmp_path, user_data_root=user_root, install_skill=False)
-    bundle = user_root / "dsh-bundle" / "qualiquery-dsh"
-    assets = bundle / "assets"
-    saved = tmp_path / "assets-saved"
-    assets.rename(saved)
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    try:
-        os.symlink(outside, assets, target_is_directory=True)
-    except (OSError, NotImplementedError) as exc:
-        saved.rename(assets)
-        pytest.skip(f"symlink not available: {exc}")
-    try:
-        r = _install(["dsh"], tmp_path, user_data_root=user_root, install_skill=False)[0]
-        assert r["ok"] is False
-        assert not (outside / "SKILL.md").exists()
-    finally:
-        if assets.is_symlink():
-            assets.unlink()
-        if saved.exists() and not assets.exists():
-            saved.rename(assets)
+    project = tmp_path / "project"
+    data_dir = tmp_path / "data"
+    patch_path = _dsh_patch_path(home)
+
+    args = _main_parse(
+        [
+            "mcp-install",
+            "--client",
+            "dsh",
+            "--json",
+            "--data-dir",
+            str(data_dir),
+            "--project-dir",
+            str(project),
+        ]
+    )
+    code = mcp_install.main_from_args(args, home=home, env={}, platform=PLATFORM)
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert payload["ok"] is True
+    assert payload["command"] == "install"
+    assert payload["dsh_patch_path"] == str(patch_path)
+    assert "dsh_bundle_dir" not in payload
+    assert len(payload["clients"]) == 1
+    result = payload["clients"][0]
+    assert result["client"] == "dsh"
+    assert result["ok"] is True
+    assert result["status"] == "installed"
+    assert result["config_path"] == str(patch_path)
+    assert result["connector_id"] == "mcp-server-qualiquery"
+    assert "bundle_dir" not in result and "bundle_files" not in result
+    assert "bundle" not in result["next_step"] and "bundle" not in result["note"]
+    _assert_dsh_connector_row(
+        yaml.safe_load(patch_path.read_text(encoding="utf-8"))[0], data_dir=data_dir
+    )
+    assert not (tmp_path / "dsh-bundle").exists()
+    assert not (home / "AppData" / "Local" / "QualiQuery" / "dsh-bundle").exists()
+    assert not (home / ".dsh" / "package.json").exists()
+
+    human_args = _main_parse(
+        [
+            "mcp-install",
+            "--client",
+            "dsh",
+            "--data-dir",
+            str(data_dir),
+            "--project-dir",
+            str(project),
+        ]
+    )
+    code = mcp_install.main_from_args(human_args, home=home, env={}, platform=PLATFORM)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "[无变化] DeepSeek Harness (dsh)" in out
+    assert f"配置: {patch_path}（未变）" in out
+    assert "下一步: " in out and "连接器" in out and "重启" in out
+    for forbidden in ("bundle", "plugin_manager", "install_bundle", "添加插件"):
+        assert forbidden not in out
+
+    # CLI 卸载：JSON 中体现 connector 行已从 patch 移除，Skill 一并删除
+    uninstall_args = _main_parse(
+        [
+            "mcp-install",
+            "--client",
+            "dsh",
+            "--uninstall",
+            "--json",
+            "--data-dir",
+            str(data_dir),
+            "--project-dir",
+            str(project),
+        ]
+    )
+    code = mcp_install.main_from_args(uninstall_args, home=home, env={}, platform=PLATFORM)
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert payload["ok"] is True
+    assert payload["command"] == "uninstall"
+    assert payload["dsh_patch_path"] == str(patch_path)
+    result = payload["clients"][0]
+    assert result["status"] == "uninstalled"
+    assert result["mcp"]["action"] == "updated"
+    assert result["skill"]["action"] == "removed"
+    assert yaml.safe_load(patch_path.read_text(encoding="utf-8")) == []
+    assert not (home / ".agents" / "skills" / "qualiquery" / "SKILL.md").exists()

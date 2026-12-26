@@ -1,11 +1,14 @@
 """``qualiquery mcp-install`` 的实现：把 MCP server 与 Skill 写入各主流 AI 客户端。
 
 设计约束：
-- 只写目标配置文件本身；不改 DSH profile，不调用插件管理器。
-- JSON / TOML 必须先成功解析并校验结构，再原子替换；解析失败或结构异常时绝不覆盖。
-- 保留 JSON 顶层其它键与其它 ``mcpServers`` 条目；TOML 保留其它表、键与注释。
+- 只写目标配置文件本身。DSH 走官方 MCP Connector：在 profile 的
+  ``cordis.patch.yml`` 追加以 ``mcp-server-qualiquery`` 为 id 的顶层连接器行，
+  不安装插件 bundle，也不改 profile 的 ``package.json`` / 插件列表。
+- JSON / TOML / YAML 必须先成功解析并校验结构，再原子替换；解析失败或结构异常时绝不覆盖。
+- 保留 JSON 顶层其它键与其它 ``mcpServers`` 条目；TOML 保留其它表、键与注释；
+  DSH profile patch 保留其它行、注释与原有写法。
 - 改动前把原文件备份为 ``<name>.qualiquery.bak``；内容不变时不重写、不产生备份。
-- 所有配置与 bundle 文件都先写同目录临时文件，再用 ``os.replace`` 原子落盘。
+- 所有配置都先写同目录临时文件，再用 ``os.replace`` 原子落盘。
 """
 
 from __future__ import annotations
@@ -19,7 +22,6 @@ import stat
 import sys
 import sysconfig
 import tempfile
-import time
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -35,11 +37,18 @@ SERVER_KEY = "qualiquery"
 SKILL_NAME = "qualiquery"
 TEXT_ENCODING = "utf-8"
 
-DSH_BUNDLE_DIRNAME = "qualiquery-dsh"
-DSH_BUNDLE_PACKAGE = "qualiquery-dsh-bundle"
+DSH_CONNECTOR_ID = "mcp-server-qualiquery"
+DSH_MANAGER_SERVER_MODULE = "@deepseek-ai/dsh-mcp-manager/server"
+DSH_PROFILE_DEFAULT = "desktop"
+DSH_PATCH_FILENAME = "cordis.patch.yml"
+DSH_TOOL_CALL_TIMEOUT_MS = 190000
+DSH_CONNECTOR_NOTE = (
+    "DSH 连接器配置为 profile 级：只改写了 cordis.patch.yml 中的 "
+    f"{DSH_CONNECTOR_ID} 行，未安装插件，也未修改 profile 的 package.json。"
+)
 DSH_NEXT_STEP_TEMPLATE = (
-    "DSH → 插件 → 添加插件 → 粘贴此目录 → 安装 → 立即启用"
-    "（bundle 目录：{bundle_dir}）；或让 agent 用 plugin_manager install_bundle 安装此目录。"
+    "已把 QualiQuery 的 MCP connector 行写入 DSH profile patch（{patch_path}）。"
+    "请重启 DSH 或新开会话，然后打开「插件 → 连接器」查看。"
 )
 
 _MISSING = object()
@@ -194,7 +203,11 @@ def client_config_path(
     env: Mapping[str, str] | None = None,
     platform: str | None = None,
 ) -> Path | None:
-    """返回客户端 MCP 配置文件路径；DSH 没有配置文件（走 bundle），返回 None。"""
+    """返回客户端 MCP 配置文件路径。
+
+    DSH 走官方 MCP Connectors：无论 user 还是 project scope，连接器行都写入
+    profile 的 ``cordis.patch.yml``（DSH 连接器配置是 profile 级，不是项目级）。
+    """
     spec = _get_spec(client)
     _validate_scope(scope)
     if scope not in spec.scopes:
@@ -238,7 +251,7 @@ def client_config_path(
         base = home_path / ".gemini" if scope == _SCOPE_USER else project_path / ".gemini"
         return base / "settings.json"
     if client == "dsh":
-        return None
+        return dsh_profile_patch_path(home_path, env_map)
     raise ValueError(f"未知客户端：{client}")
 
 
@@ -262,13 +275,30 @@ def client_skill_path(
     return base / ".agents" / "skills" / SKILL_NAME / "SKILL.md"
 
 
-def bundle_dir_for(data_dir: Path | str, user_data_root: Path | str | None = None) -> Path:
-    """DSH 配置型 bundle 的输出目录。"""
-    if user_data_root is not None:
-        root = Path(user_data_root).expanduser()
-    else:
-        root = Path(data_dir).expanduser().parent
-    return root / "dsh-bundle" / DSH_BUNDLE_DIRNAME
+def _dsh_profile_name(env: Mapping[str, str]) -> str:
+    raw = str(env.get("DSH_PROFILE", "")).strip()
+    if not raw or raw in {".", ".."} or re.search(r"[/\\]", raw):
+        return DSH_PROFILE_DEFAULT
+    return raw
+
+
+def dsh_profile_patch_path(
+    home: Path | str,
+    env: Mapping[str, str] | None = None,
+) -> Path:
+    """DSH profile 的 ``cordis.patch.yml`` 路径。
+
+    优先级：``DSH_PROFILE_DIR``（绝对路径）> ``DSH_HOME/profiles/<profile>/`` >
+    ``<home>/.dsh/profiles/<profile>/``；``<profile>`` 取 ``DSH_PROFILE``，默认 ``desktop``。
+    """
+    env_map: Mapping[str, str] = os.environ if env is None else env
+    profile_dir = _env_absolute_path(env_map, "DSH_PROFILE_DIR")
+    if profile_dir is not None:
+        return profile_dir / DSH_PATCH_FILENAME
+    profile = _dsh_profile_name(env_map)
+    dsh_home = _env_absolute_path(env_map, "DSH_HOME")
+    base = dsh_home if dsh_home is not None else Path(home).expanduser() / ".dsh"
+    return base / "profiles" / profile / DSH_PATCH_FILENAME
 
 
 # ---------------------------------------------------------------------------
@@ -346,7 +376,7 @@ def _server_entry_for(spec: ClientSpec, data_dir: Path | str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# 包内 Skill 与 DSH bundle 生成
+# 包内 Skill
 # ---------------------------------------------------------------------------
 
 
@@ -372,115 +402,6 @@ def parse_skill_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     if not isinstance(loaded, dict):
         raise ValueError("SKILL.md frontmatter 不是 YAML 映射")
     return loaded, text[match.end() :]
-
-
-def _skill_description(skill_bytes: bytes) -> str:
-    try:
-        text = skill_bytes.decode(TEXT_ENCODING)
-    except UnicodeDecodeError as exc:
-        raise ValueError(f"包内 SKILL.md 不是有效的 UTF-8：{exc}") from exc
-    meta, _ = parse_skill_frontmatter(text)
-    if meta.get("name") != SKILL_NAME:
-        raise ValueError("包内 SKILL.md frontmatter 的 name 必须为 qualiquery")
-    description = meta.get("description")
-    if not isinstance(description, str) or not description.strip():
-        raise ValueError("包内 SKILL.md frontmatter 缺少 description")
-    return description
-
-
-def render_dsh_index_js(description: str) -> str:
-    """DSH Host 插件：把 bundle 里的 SKILL.md 注册进 skills 服务。"""
-    literal = json.dumps(description, ensure_ascii=False)
-    literal = literal.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-    return "\n".join(
-        [
-            "import { readFileSync } from 'node:fs';",
-            "",
-            "export const name = 'qualiquery-skill';",
-            "export const inject = ['skills'];",
-            "",
-            "export function apply(ctx) {",
-            "  const raw = readFileSync(new URL('./assets/SKILL.md', import.meta.url), 'utf8');",
-            "  const m = raw.match(/^---\\r?\\n[\\s\\S]*?\\r?\\n---\\r?\\n/);",
-            "  const content = (m ? raw.slice(m[0].length) : raw).trim();",
-            "  ctx.skills.register({",
-            "    name: 'qualiquery',",
-            f"    description: {literal},",
-            "    content,",
-            "    source: 'bundled',",
-            "    invocation: { modelInvocable: true, userInvocable: true },",
-            "  });",
-            "}",
-            "",
-        ]
-    )
-
-
-def build_dsh_package_json() -> str:
-    package = {
-        "name": DSH_BUNDLE_PACKAGE,
-        "version": __version__,
-        "private": True,
-        "type": "module",
-        "main": "./index.js",
-        "exports": {".": "./index.js", "./package.json": "./package.json"},
-        "files": ["index.js", "cordis.patch.yml", "assets"],
-        "dsh": {"bundle": {"patch": "./cordis.patch.yml"}},
-    }
-    return json.dumps(package, ensure_ascii=False, indent=2) + "\n"
-
-
-def render_dsh_patch(data_dir: Path | str) -> str:
-    """用 yaml.safe_dump 生成 cordis.patch.yml。"""
-    data_path = _absolute_path(data_dir)
-    command, args = _launcher_command()
-    patch = [
-        {
-            "insert": [
-                {
-                    "id": "qualiquery-mcp",
-                    "name": "@deepseek-ai/dsh-mcp-client",
-                    "config": {
-                        "serverName": SERVER_KEY,
-                        "transport": "stdio",
-                        "command": command,
-                        "args": list(args),
-                        "cwd": str(data_path),
-                        "env": {"QUALIQUERY_HOME": str(data_path)},
-                        "failOnStartupError": True,
-                        "toolCallTimeoutMs": 190000,
-                    },
-                },
-                {
-                    "id": "qualiquery-skill",
-                    "name": DSH_BUNDLE_PACKAGE,
-                    "config": {},
-                },
-            ]
-        }
-    ]
-    return yaml.safe_dump(
-        patch,
-        allow_unicode=True,
-        sort_keys=False,
-        default_flow_style=False,
-        width=4096,
-    )
-
-
-DSH_BUNDLE_FILE_ORDER: tuple[str, ...] = ("package.json", "cordis.patch.yml", "index.js", "assets/SKILL.md")
-
-
-def build_dsh_bundle_files(data_dir: Path | str, skill_bytes: bytes) -> dict[str, bytes]:
-    """生成 DSH bundle 的全部文件内容（相对路径 -> bytes）。"""
-    description = _skill_description(skill_bytes)
-    files = {
-        "package.json": build_dsh_package_json().encode(TEXT_ENCODING),
-        "cordis.patch.yml": render_dsh_patch(data_dir).encode(TEXT_ENCODING),
-        "index.js": render_dsh_index_js(description).encode(TEXT_ENCODING),
-        "assets/SKILL.md": skill_bytes,
-    }
-    return {name: files[name] for name in DSH_BUNDLE_FILE_ORDER}
 
 
 # ---------------------------------------------------------------------------
@@ -1016,7 +937,284 @@ def _uninstall_toml_config(path: Path, *, dry_run: bool, backup: bool) -> FileOp
 
 
 # ---------------------------------------------------------------------------
-# Skill 与 DSH bundle 文件操作
+# DSH profile patch（官方 MCP Connectors / mcp-manager）
+# ---------------------------------------------------------------------------
+
+
+def build_dsh_connector_item(data_dir: Path | str) -> dict[str, Any]:
+    """生成写入 profile ``cordis.patch.yml`` 的 mcp-manager 连接器行。"""
+    data_path = _absolute_path(data_dir)
+    command, args = _launcher_command()
+    return {
+        "id": DSH_CONNECTOR_ID,
+        "name": DSH_MANAGER_SERVER_MODULE,
+        "config": {
+            "serverName": SERVER_KEY,
+            "transport": "stdio",
+            "command": command,
+            "args": list(args),
+            "env": server_env(data_path),
+            "cwd": str(data_path),
+            "toolCallTimeoutMs": DSH_TOOL_CALL_TIMEOUT_MS,
+        },
+    }
+
+
+def _render_dsh_items(items: Sequence[Mapping[str, Any]]) -> str:
+    return yaml.safe_dump(
+        list(items),
+        allow_unicode=True,
+        sort_keys=False,
+        default_flow_style=False,
+        width=4096,
+    )
+
+
+def _decode_dsh_patch(path: Path, original: bytes) -> str:
+    try:
+        return original.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise _MCPError(f"{path} 不是有效的 UTF-8 YAML：{exc}；未修改文件") from exc
+
+
+def _dsh_has_only_comments(text: str) -> bool:
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or stripped in {"---", "..."}:
+            continue
+        return False
+    return True
+
+
+def _load_dsh_patch(path: Path, text: str) -> tuple[list[Any], yaml.nodes.SequenceNode | None]:
+    try:
+        loaded = yaml.safe_load(text)
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError as exc:
+        raise _MCPError(f"{path} YAML 解析失败：{exc}；未修改文件") from exc
+    if loaded is None:
+        if not _dsh_has_only_comments(text):
+            raise _MCPError(f"{path} 顶层不是 YAML 列表；未修改文件")
+        loaded = []
+    elif not isinstance(loaded, list):
+        raise _MCPError(f"{path} 顶层不是 YAML 列表；未修改文件")
+    if root is None:
+        return loaded, None
+    if not isinstance(root, yaml.nodes.SequenceNode):
+        raise _MCPError(f"{path} 顶层不是 YAML 列表；未修改文件")
+    return loaded, root
+
+
+def _yaml_content_end(node: yaml.nodes.Node) -> int:
+    """item 最后一个实际 token 的结束偏移（不含尾随空行/注释）。"""
+    if isinstance(node, yaml.nodes.ScalarNode):
+        return node.end_mark.index
+    if not node.value:
+        return node.end_mark.index
+    best = node.start_mark.index
+    if isinstance(node, yaml.nodes.MappingNode):
+        for key_node, value_node in node.value:
+            best = max(best, _yaml_content_end(key_node), _yaml_content_end(value_node))
+    else:
+        for child in node.value:
+            best = max(best, _yaml_content_end(child))
+    return best
+
+
+def _top_level_dash_line_starts(text: str) -> list[int]:
+    starts: list[int] = []
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        content = line.rstrip("\r\n")
+        if content.startswith("-") and (len(content) == 1 or content[1] in " \t"):
+            starts.append(offset)
+        offset += len(line)
+    return starts
+
+
+def _dsh_block_ranges(
+    path: Path,
+    text: str,
+    root: yaml.nodes.SequenceNode,
+) -> list[tuple[int, int]]:
+    starts = _top_level_dash_line_starts(text)
+    if len(starts) != len(root.value):
+        raise _MCPError(f"{path} 的顶层列表写法无法安全定位条目；未修改文件")
+    ranges: list[tuple[int, int]] = []
+    for index, node in enumerate(root.value):
+        start = starts[index]
+        content_end = _yaml_content_end(node)
+        newline = text.find("\n", content_end)
+        end = len(text) if newline == -1 else newline + 1
+        if end < start or (index + 1 < len(starts) and end > starts[index + 1]):
+            raise _MCPError(f"{path} 的顶层列表写法无法安全定位条目；未修改文件")
+        ranges.append((start, end))
+    return ranges
+
+
+def _ensure_dsh_connector_row(path: Path, item: Any) -> dict[str, Any]:
+    if (
+        not isinstance(item, dict)
+        or item.get("name") != DSH_MANAGER_SERVER_MODULE
+        or not isinstance(item.get("config"), dict)
+    ):
+        raise _MCPError(
+            f"{path} 中已存在 id 为 {DSH_CONNECTOR_ID} 的条目，但它不是由 "
+            f"{DSH_MANAGER_SERVER_MODULE} 管理的 QualiQuery 连接器行（name/config 结构不符）；"
+            "未修改文件"
+        )
+    return item
+
+
+def _validated_dsh_text(path: Path, new_text: str, expected: list[Any]) -> str:
+    try:
+        actual = yaml.safe_load(new_text)
+    except yaml.YAMLError as exc:
+        raise _MCPError(f"改写 {path} 后的 YAML 校验失败（原文件未修改）：{exc}") from exc
+    if actual is None:
+        actual = []
+    if actual != expected:
+        raise _MCPError(f"改写 {path} 后校验失败（其它内容未能完整保留），原文件未修改")
+    return new_text
+
+
+def _dsh_append_text(text: str, item_text: str) -> str:
+    if not text:
+        return item_text
+    prefix = text if text.endswith("\n") else text + "\n"
+    if prefix.strip() and not prefix.endswith("\n\n"):
+        prefix += "\n"
+    return prefix + item_text
+
+
+def _dsh_upsert_text(
+    path: Path,
+    text: str,
+    root: yaml.nodes.SequenceNode | None,
+    loaded: list[Any],
+    index: int | None,
+    item: dict[str, Any],
+) -> tuple[str, list[Any]]:
+    item_text = _render_dsh_items([item])
+    if root is None:
+        # 空文件或仅注释：追加到末尾，保留原有注释。
+        return _dsh_append_text(text, item_text), [*loaded, item]
+    if root.flow_style:
+        if not root.value:
+            # 空 flow 列表 `[]`：只替换方括号本身，保留周边注释。
+            start, end = root.start_mark.index, root.end_mark.index
+            return text[:start] + item_text + text[end:], [item]
+        if "#" in text:
+            raise _MCPError(f"{path} 的顶层列表是 flow 风格且含注释，无法安全改写；未修改文件")
+        if index is None:
+            expected = [*loaded, item]
+        else:
+            expected = list(loaded)
+            expected[index] = item
+        return _render_dsh_items(expected), expected
+    ranges = _dsh_block_ranges(path, text, root)
+    if index is None:
+        return _dsh_append_text(text, item_text), [*loaded, item]
+    start, end = ranges[index]
+    expected = list(loaded)
+    expected[index] = item
+    return text[:start] + item_text + text[end:], expected
+
+
+def _dsh_remove_text(
+    path: Path,
+    text: str,
+    root: yaml.nodes.SequenceNode | None,
+    loaded: list[Any],
+    index: int,
+) -> tuple[str, list[Any]]:
+    expected = list(loaded)
+    expected.pop(index)
+    if root is not None and root.flow_style:
+        if root.value and "#" in text:
+            raise _MCPError(f"{path} 的顶层列表是 flow 风格且含注释，无法安全改写；未修改文件")
+        return (_render_dsh_items(expected) if expected else "[]\n"), expected
+    if root is None:
+        raise _MCPError(f"{path} 的顶层列表无法安全定位条目；未修改文件")
+    ranges = _dsh_block_ranges(path, text, root)
+    start, end = ranges[index]
+    new_text = text[:start] + text[end:]
+    if not expected:
+        # 移除后不应留下裸空文档/纯注释文档：显式保留 `[]`，让 safe_load 得到空列表。
+        if new_text and not new_text.endswith("\n"):
+            new_text += "\n"
+        if new_text.strip() and not new_text.endswith("\n\n"):
+            new_text += "\n"
+        new_text += "[]\n"
+    return new_text, expected
+
+
+def _dsh_connector_indices(items: Sequence[Any]) -> list[int]:
+    return [
+        index
+        for index, row in enumerate(items)
+        if isinstance(row, Mapping) and row.get("id") == DSH_CONNECTOR_ID
+    ]
+
+
+def _install_dsh_config(
+    path: Path,
+    item: dict[str, Any],
+    *,
+    dry_run: bool,
+    backup: bool,
+) -> FileOp:
+    original = _read_existing_bytes(path)
+    if original is None:
+        new_text = _validated_dsh_text(path, _render_dsh_items([item]), [item])
+        return _commit_file(
+            path,
+            new_text.encode(TEXT_ENCODING),
+            None,
+            dry_run=dry_run,
+            backup=backup,
+        )
+    text = _decode_dsh_patch(path, original)
+    loaded, root = _load_dsh_patch(path, text)
+    indices = _dsh_connector_indices(loaded)
+    if len(indices) > 1:
+        raise _MCPError(f"{path} 中存在多个 id 为 {DSH_CONNECTOR_ID} 的条目；未修改文件")
+    if indices:
+        index = indices[0]
+        existing = _ensure_dsh_connector_row(path, loaded[index])
+        if existing == item:
+            return FileOp(path=path, action="unchanged", changed=False, existed=True)
+        new_text, expected = _dsh_upsert_text(path, text, root, loaded, index, item)
+    else:
+        new_text, expected = _dsh_upsert_text(path, text, root, loaded, None, item)
+    _validated_dsh_text(path, new_text, expected)
+    new_bytes = new_text.encode(TEXT_ENCODING)
+    if new_bytes == original:
+        return FileOp(path=path, action="unchanged", changed=False, existed=True)
+    return _commit_file(path, new_bytes, original, dry_run=dry_run, backup=backup)
+
+
+def _uninstall_dsh_config(path: Path, *, dry_run: bool, backup: bool) -> FileOp:
+    original = _read_existing_bytes(path)
+    if original is None:
+        return FileOp(path=path, action="not-present", changed=False, existed=False)
+    text = _decode_dsh_patch(path, original)
+    loaded, root = _load_dsh_patch(path, text)
+    indices = _dsh_connector_indices(loaded)
+    if not indices:
+        return FileOp(path=path, action="not-present", changed=False, existed=True)
+    if len(indices) > 1:
+        raise _MCPError(f"{path} 中存在多个 id 为 {DSH_CONNECTOR_ID} 的条目；未修改文件")
+    index = indices[0]
+    _ensure_dsh_connector_row(path, loaded[index])
+    new_text, expected = _dsh_remove_text(path, text, root, loaded, index)
+    _validated_dsh_text(path, new_text, expected)
+    new_bytes = new_text.encode(TEXT_ENCODING)
+    return _commit_file(path, new_bytes, original, dry_run=dry_run, backup=backup)
+
+
+# ---------------------------------------------------------------------------
+# Skill 文件操作
 # ---------------------------------------------------------------------------
 
 
@@ -1054,91 +1252,6 @@ def _uninstall_skill_file(path: Path, canonical_bytes: bytes, *, dry_run: bool) 
     return FileOp(path=path, action="removed", changed=True, written=True, existed=True)
 
 
-def _install_bundle(
-    bundle_dir: Path,
-    files: Mapping[str, bytes],
-    *,
-    dry_run: bool,
-    working_dir: Path | None = None,
-) -> list[FileOp]:
-    if bundle_dir.is_symlink() or bundle_dir.parent.is_symlink():
-        raise _MCPError(f"{bundle_dir} 或其父目录是符号链接，拒绝写入 DSH bundle")
-    if bundle_dir.exists() and not bundle_dir.is_dir():
-        raise _MCPError(f"{bundle_dir} 已存在但不是目录，拒绝写入 DSH bundle")
-    if bundle_dir.exists() and any(bundle_dir.iterdir()):
-        package_path = bundle_dir / "package.json"
-        try:
-            package_doc = json.loads(package_path.read_text(encoding=TEXT_ENCODING))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise _MCPError(
-                f"{bundle_dir} 已有内容但不是可识别的 QualiQuery bundle，拒绝覆盖（{exc}）"
-            ) from exc
-        if not isinstance(package_doc, dict) or package_doc.get("name") != DSH_BUNDLE_PACKAGE:
-            raise _MCPError(f"{bundle_dir} 已被其它程序占用，拒绝覆盖")
-    unchanged: dict[str, FileOp] = {}
-    planned: list[tuple[str, Path, bytes, bytes | None]] = []
-    for relative, data in files.items():
-        target = bundle_dir / relative
-        ancestor = bundle_dir
-        for part in Path(relative).parts[:-1]:
-            ancestor = ancestor / part
-            if ancestor.is_symlink():
-                raise _MCPError(f"{ancestor} 是符号链接，拒绝写入 DSH bundle")
-        if target.is_symlink():
-            raise _MCPError(f"{target} 是符号链接，拒绝写入 DSH bundle")
-        original = _read_existing_bytes(target)
-        if original == data:
-            unchanged[relative] = FileOp(path=target, action="unchanged", changed=False, existed=True)
-        else:
-            planned.append((relative, target, data, original))
-    if planned and not dry_run and working_dir is not None:
-        working_dir.mkdir(parents=True, exist_ok=True)
-    changed_ops: dict[str, FileOp] = {}
-    for relative, target, data, original in planned:
-        changed_ops[relative] = _commit_file(target, data, original, dry_run=dry_run, backup=False)
-    return [changed_ops.get(relative) or unchanged[relative] for relative in files]
-
-
-
-def _uninstall_bundle(bundle_dir: Path, *, dry_run: bool) -> FileOp:
-    try:
-        exists = bundle_dir.exists() or bundle_dir.is_symlink()
-    except OSError:
-        exists = False
-    if not exists:
-        return FileOp(path=bundle_dir, action="not-present", changed=False, existed=False)
-    if bundle_dir.is_symlink() or bundle_dir.parent.is_symlink() or not bundle_dir.is_dir():
-        raise _MCPError(f"{bundle_dir} 或其父目录不是普通目录，拒绝删除 DSH bundle")
-    if bundle_dir.name != DSH_BUNDLE_DIRNAME or bundle_dir.parent.name != "dsh-bundle":
-        raise _MCPError(f"{bundle_dir} 的路径不像 QualiQuery 生成的 DSH bundle，拒绝删除")
-    package_path = bundle_dir / "package.json"
-    try:
-        package = json.loads(package_path.read_text(encoding=TEXT_ENCODING))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise _MCPError(
-            f"拒绝删除：无法验证 {package_path} 是 QualiQuery 生成的 bundle（{exc}）"
-        ) from exc
-    if not isinstance(package, dict) or package.get("name") != DSH_BUNDLE_PACKAGE:
-        raise _MCPError(f"拒绝删除：{bundle_dir} 的 package.json 不是 QualiQuery DSH bundle")
-    if dry_run:
-        return FileOp(path=bundle_dir, action="would-remove", changed=True, existed=True)
-    # 不直接 rmtree（用户可能在该目录里加过文件）。改名为同目录下的可恢复副本；
-    # 之后用户可人工检查并删除，原路径消失以便下次重新生成。
-    user_root = bundle_dir.parent.parent
-    removed_to = user_root / f"{DSH_BUNDLE_DIRNAME}.removed-{time.time_ns()}"
-    while removed_to.exists() or removed_to.is_symlink():
-        removed_to = user_root / f"{DSH_BUNDLE_DIRNAME}.removed-{time.time_ns()}"
-    try:
-        bundle_dir.rename(removed_to)
-    except OSError as exc:
-        raise _MCPError(f"移走 DSH bundle 失败 {bundle_dir}：{exc}") from exc
-    try:
-        bundle_dir.parent.rmdir()
-    except OSError:
-        pass
-    return FileOp(path=removed_to, action="removed", changed=True, written=True, existed=True)
-
-
 # ---------------------------------------------------------------------------
 # 结果组装
 # ---------------------------------------------------------------------------
@@ -1154,17 +1267,6 @@ def _action_text(op: FileOp) -> str:
         "would-remove": "would remove",
     }
     return f"{verbs.get(op.action, op.action)}: {op.path}"
-
-
-def _bundle_overall_action(ops: Sequence[FileOp], *, dry_run: bool) -> str:
-    changed = [op for op in ops if op.changed]
-    if not changed:
-        return "unchanged"
-    if dry_run:
-        return "would-create" if all(op.action == "would-create" for op in changed) else "would-update"
-    if any(op.action == "updated" for op in changed):
-        return "updated"
-    return "created"
 
 
 def _unknown_client_result(name: str, scope: str, dry_run: bool) -> dict[str, Any]:
@@ -1218,7 +1320,6 @@ def _error_result(
     *,
     config_path: Path | None = None,
     skill_path: Path | None = None,
-    bundle_dir: Path | None = None,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "client": spec.name,
@@ -1237,8 +1338,6 @@ def _error_result(
         "mcp": None,
         "skill": None,
     }
-    if bundle_dir is not None:
-        result["bundle_dir"] = str(bundle_dir)
     return result
 
 
@@ -1248,22 +1347,18 @@ def _assemble_install_result(
     dry_run: bool,
     *,
     config_op: FileOp | None,
-    bundle_ops: Sequence[FileOp] = (),
     skill_op: FileOp | None = None,
     skill_error: str | None = None,
     skill_dest: Path | None = None,
-    bundle_dir: Path | None = None,
     extra: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     all_ops: list[FileOp] = []
     if config_op is not None:
         all_ops.append(config_op)
-    all_ops.extend(bundle_ops)
     if skill_op is not None:
         all_ops.append(skill_op)
     changed_ops = [op for op in all_ops if op.changed]
     actions = [_action_text(op) for op in changed_ops]
-    mcp_changed = bool(config_op and config_op.changed) or any(op.changed for op in bundle_ops)
     skill_changed = bool(skill_op and skill_op.changed)
 
     if skill_error is not None:
@@ -1295,25 +1390,7 @@ def _assemble_install_result(
         "mcp": None,
         "skill": None,
     }
-    if bundle_ops and bundle_dir is not None:
-        mcp_action = _bundle_overall_action(bundle_ops, dry_run=dry_run)
-        result["config_path"] = str(bundle_dir / "cordis.patch.yml")
-        result["mcp"] = {
-            "path": str(bundle_dir),
-            "action": mcp_action,
-            "changed": mcp_changed,
-            "backup_path": None,
-        }
-        result["bundle_dir"] = str(bundle_dir)
-        result["bundle_files"] = [
-            {
-                "path": op.path.relative_to(bundle_dir).as_posix(),
-                "action": op.action,
-                "changed": op.changed,
-            }
-            for op in bundle_ops
-        ]
-    elif config_op is not None:
+    if config_op is not None:
         result["config_path"] = str(config_op.path)
         result["backup_path"] = str(config_op.backup_path) if config_op.backup_path is not None else None
         result["mcp"] = {
@@ -1348,17 +1425,13 @@ def _assemble_uninstall_result(
     dry_run: bool,
     *,
     config_op: FileOp | None = None,
-    bundle_op: FileOp | None = None,
     skill_op: FileOp | None = None,
     skill_error: str | None = None,
     skill_dest: Path | None = None,
-    bundle_dir: Path | None = None,
     extra: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     all_ops: list[FileOp] = []
-    if bundle_op is not None:
-        all_ops.append(bundle_op)
-    elif config_op is not None:
+    if config_op is not None:
         all_ops.append(config_op)
     if skill_op is not None:
         all_ops.append(skill_op)
@@ -1372,7 +1445,6 @@ def _assemble_uninstall_result(
     else:
         status = "uninstalled" if changed_ops else "not-installed"
 
-    main_op = bundle_op if bundle_op is not None else config_op
     result: dict[str, Any] = {
         "client": spec.name,
         "label": spec.label,
@@ -1390,23 +1462,14 @@ def _assemble_uninstall_result(
         "mcp": None,
         "skill": None,
     }
-    if bundle_dir is not None and bundle_op is not None:
-        result["config_path"] = str(bundle_dir / "cordis.patch.yml")
-        result["mcp"] = {
-            "path": str(bundle_dir),
-            "action": bundle_op.action,
-            "changed": bundle_op.changed,
-            "backup_path": None,
-        }
-        result["bundle_dir"] = str(bundle_dir)
-    elif main_op is not None:
-        result["config_path"] = str(main_op.path)
-        backup = str(main_op.backup_path) if main_op.backup_path is not None else None
+    if config_op is not None:
+        result["config_path"] = str(config_op.path)
+        backup = str(config_op.backup_path) if config_op.backup_path is not None else None
         result["backup_path"] = backup
         result["mcp"] = {
-            "path": str(main_op.path),
-            "action": main_op.action,
-            "changed": main_op.changed,
+            "path": str(config_op.path),
+            "action": config_op.action,
+            "changed": config_op.changed,
             "backup_path": backup,
         }
     if skill_op is not None:
@@ -1559,65 +1622,54 @@ def _install_dsh_client(
     home: Path,
     project_root: Path,
     data_dir: Path,
-    user_data_root: Path | None,
     canonical_bytes: bytes | None,
     canonical_error: str | None,
     dry_run: bool,
     install_skill: bool,
+    backup: bool,
+    env: Mapping[str, str],
+    platform: str | None,
 ) -> dict[str, Any]:
-    bundle_dir = bundle_dir_for(data_dir, user_data_root)
-    patch_path = bundle_dir / "cordis.patch.yml"
-    skill_dest = (
-        client_skill_path(spec.name, scope, home=home, project_root=project_root)
-        if install_skill
-        else None
-    )
-    if canonical_bytes is None:
-        return _error_result(
-            spec,
-            scope,
-            dry_run,
-            canonical_error or "无法读取包内 Skill 文件",
-            config_path=patch_path,
-            skill_path=skill_dest,
-            bundle_dir=bundle_dir,
-        )
+    patch_path = dsh_profile_patch_path(home, env)
+    skill_dest: Path | None = None
+    if install_skill and spec.skill_layout is not None:
+        skill_dest = client_skill_path(spec.name, scope, home=home, project_root=project_root)
+        assert skill_dest is not None
+        if canonical_bytes is None:
+            return _error_result(
+                spec,
+                scope,
+                dry_run,
+                canonical_error or "无法读取包内 Skill 文件",
+                config_path=patch_path,
+                skill_path=skill_dest,
+            )
+    item = build_dsh_connector_item(data_dir)
     try:
-        files = build_dsh_bundle_files(data_dir, canonical_bytes)
-        bundle_ops = _install_bundle(bundle_dir, files, dry_run=dry_run, working_dir=data_dir)
-    except (_MCPError, OSError, ValueError, UnicodeDecodeError, yaml.YAMLError) as exc:
-        return _error_result(
-            spec,
-            scope,
-            dry_run,
-            exc,
-            config_path=patch_path,
-            skill_path=skill_dest,
-            bundle_dir=bundle_dir,
-        )
+        config_op = _install_dsh_config(patch_path, item, dry_run=dry_run, backup=backup)
+    except (_MCPError, OSError) as exc:
+        return _error_result(spec, scope, dry_run, exc, config_path=patch_path, skill_path=skill_dest)
     skill_op: FileOp | None = None
     skill_error: str | None = None
     if skill_dest is not None:
+        assert canonical_bytes is not None
         try:
-            skill_op = _install_skill_file(skill_dest, canonical_bytes, dry_run=dry_run, backup=True)
+            skill_op = _install_skill_file(skill_dest, canonical_bytes, dry_run=dry_run, backup=backup)
         except (_MCPError, OSError) as exc:
             skill_error = str(exc)
-    next_step = DSH_NEXT_STEP_TEMPLATE.format(bundle_dir=bundle_dir)
     extra = {
-        "bundle_dir": str(bundle_dir),
-        "next_step": next_step,
-        "note": "仅生成配置型 bundle，未修改 DSH profile；请在 DSH 中安装并启用该 bundle。",
+        "connector_id": DSH_CONNECTOR_ID,
+        "next_step": DSH_NEXT_STEP_TEMPLATE.format(patch_path=patch_path),
+        "note": DSH_CONNECTOR_NOTE,
     }
     return _assemble_install_result(
         spec,
         scope,
         dry_run,
-        config_op=None,
-        bundle_ops=bundle_ops,
+        config_op=config_op,
         skill_op=skill_op,
         skill_error=skill_error,
         skill_dest=skill_dest,
-        bundle_dir=bundle_dir,
         extra=extra,
     )
 
@@ -1736,42 +1788,32 @@ def _uninstall_dsh_client(
     scope: str,
     home: Path,
     project_root: Path,
-    data_dir: Path,
-    user_data_root: Path | None,
     canonical_bytes: bytes | None,
     canonical_error: str | None,
     dry_run: bool,
     remove_skill: bool,
+    backup: bool,
+    env: Mapping[str, str],
+    platform: str | None,
 ) -> dict[str, Any]:
-    bundle_dir = bundle_dir_for(data_dir, user_data_root)
-    patch_path = bundle_dir / "cordis.patch.yml"
-    skill_dest = (
-        client_skill_path(spec.name, scope, home=home, project_root=project_root)
-        if remove_skill
-        else None
-    )
-    if skill_dest is not None and canonical_bytes is None:
-        return _error_result(
-            spec,
-            scope,
-            dry_run,
-            canonical_error or "无法读取包内 Skill 文件",
-            config_path=patch_path,
-            skill_path=skill_dest,
-            bundle_dir=bundle_dir,
-        )
+    patch_path = dsh_profile_patch_path(home, env)
+    skill_dest: Path | None = None
+    if remove_skill and spec.skill_layout is not None:
+        skill_dest = client_skill_path(spec.name, scope, home=home, project_root=project_root)
+        assert skill_dest is not None
+        if canonical_bytes is None:
+            return _error_result(
+                spec,
+                scope,
+                dry_run,
+                canonical_error or "无法读取包内 Skill 文件",
+                config_path=patch_path,
+                skill_path=skill_dest,
+            )
     try:
-        bundle_op = _uninstall_bundle(bundle_dir, dry_run=dry_run)
+        config_op = _uninstall_dsh_config(patch_path, dry_run=dry_run, backup=backup)
     except (_MCPError, OSError) as exc:
-        return _error_result(
-            spec,
-            scope,
-            dry_run,
-            exc,
-            config_path=patch_path,
-            skill_path=skill_dest,
-            bundle_dir=bundle_dir,
-        )
+        return _error_result(spec, scope, dry_run, exc, config_path=patch_path, skill_path=skill_dest)
     skill_op: FileOp | None = None
     skill_error: str | None = None
     if skill_dest is not None:
@@ -1784,12 +1826,11 @@ def _uninstall_dsh_client(
         spec,
         scope,
         dry_run,
-        bundle_op=bundle_op,
+        config_op=config_op,
         skill_op=skill_op,
         skill_error=skill_error,
         skill_dest=skill_dest,
-        bundle_dir=bundle_dir,
-        extra={"bundle_dir": str(bundle_dir)},
+        extra={"connector_id": DSH_CONNECTOR_ID},
     )
 
 
@@ -1821,17 +1862,17 @@ def install_clients(
     platform: str | None = None,
     backup: bool = True,
 ) -> list[dict[str, Any]]:
-    """安装 MCP 配置（以及可选的 Skill / DSH bundle），返回每个客户端的结果。
+    """安装 MCP 配置（以及可选的 Skill），返回每个客户端的结果。
 
-    ``user_data_root`` 只影响 DSH bundle 的父目录；省略时用 ``data_dir.parent``。
-    ``env`` 仅用于读取 ``%APPDATA%`` 等平台路径（claude-desktop），不会写入配置。
+    DSH 写官方 MCP Connector（profile 的 ``cordis.patch.yml``），不再生成插件 bundle；
+    ``user_data_root`` 仅为兼容旧调用保留，当前不再使用。
+    ``env`` 用于读取 ``%APPDATA%``、``DSH_PROFILE_DIR``、``DSH_HOME`` 等路径。
     """
     _validate_scope(scope)
     home_path = _absolute_path(home)
     project_path = _absolute_path(project_root)
     data_path = _absolute_path(data_dir)
     env_map = os.environ if env is None else env
-    root_path = _absolute_path(user_data_root) if user_data_root is not None else None
 
     canonical_bytes: bytes | None = None
     canonical_error: str | None = None
@@ -1885,20 +1926,19 @@ def install_clients(
                 platform=platform,
             )
         else:
-            # DSH bundle 始终需要包内 Skill 作为 assets/SKILL.md，即便 --no-skill。
-            if canonical_bytes is None and not install_skill:
-                canonical_bytes, canonical_error = _load_canonical_skill()
             result = _install_dsh_client(
                 spec,
                 scope=scope,
                 home=home_path,
                 project_root=project_path,
                 data_dir=data_path,
-                user_data_root=root_path,
                 canonical_bytes=canonical_bytes,
                 canonical_error=canonical_error,
                 dry_run=dry_run,
                 install_skill=install_skill,
+                backup=backup,
+                env=env_map,
+                platform=platform,
             )
         results.append(result)
     return results
@@ -1918,13 +1958,14 @@ def uninstall_clients(
     platform: str | None = None,
     backup: bool = True,
 ) -> list[dict[str, Any]]:
-    """移除 qualiquery MCP 配置、内容与包内一致的 Skill，以及生成的 DSH bundle。"""
+    """移除 qualiquery MCP 配置（DSH 为 profile patch 中的 connector 行）与包内一致的 Skill。
+
+    旧版本生成的 DSH 插件 bundle 目录不归本命令管理，不会被删除。
+    """
     _validate_scope(scope)
     home_path = _absolute_path(home)
     project_path = _absolute_path(project_root)
-    data_path = _absolute_path(data_dir)
     env_map = os.environ if env is None else env
-    root_path = _absolute_path(user_data_root) if user_data_root is not None else None
 
     canonical_bytes: bytes | None = None
     canonical_error: str | None = None
@@ -1979,12 +2020,13 @@ def uninstall_clients(
                 scope=scope,
                 home=home_path,
                 project_root=project_path,
-                data_dir=data_path,
-                user_data_root=root_path,
                 canonical_bytes=canonical_bytes,
                 canonical_error=canonical_error,
                 dry_run=dry_run,
                 remove_skill=remove_skill,
+                backup=backup,
+                env=env_map,
+                platform=platform,
             )
         results.append(result)
     return results
@@ -2004,7 +2046,7 @@ def detect_clients(
     """按 home 下的目录/配置文件探测已安装客户端（不做 PATH / 进程探测）。
 
     ``env`` 省略时只按 home 推导平台目录（方便测试隔离）；显式传入时额外用于
-    ``%APPDATA%`` 与 ``DSH_HOME``。
+    ``%APPDATA%``、``DSH_HOME`` 与 ``DSH_PROFILE_DIR``。
     """
     home_path = Path(home).expanduser() if home is not None else Path.home()
     env_map: Mapping[str, str] = env if env is not None else {}
@@ -2068,13 +2110,12 @@ def detect_clients(
     if exists(home_path / ".dsh"):
         found.add("dsh")
     if env is not None:
-        dsh_home = env_map.get("DSH_HOME", "").strip()
-        if dsh_home:
-            try:
-                if Path(dsh_home).expanduser().exists():
-                    found.add("dsh")
-            except OSError:
-                pass
+        dsh_home = _env_absolute_path(env_map, "DSH_HOME")
+        if dsh_home is not None and exists(dsh_home):
+            found.add("dsh")
+        dsh_profile_dir = _env_absolute_path(env_map, "DSH_PROFILE_DIR")
+        if dsh_profile_dir is not None and exists(dsh_profile_dir):
+            found.add("dsh")
     return [spec.name for spec in CLIENT_SPECS if spec.name in found]
 
 
@@ -2132,17 +2173,12 @@ def format_report(
         if not result.get("ok", False):
             error = result.get("error") or "未知错误"
             lines.append(f"{head}: {error}")
-            if name == "dsh" and result.get("bundle_dir"):
-                lines.append(f"  bundle 目录: {result['bundle_dir']}")
             continue
         parts: list[str] = []
         mcp = result.get("mcp")
         if isinstance(mcp, Mapping):
             action = _ACTION_LABELS.get(str(mcp.get("action", "")), str(mcp.get("action", "")))
-            if name == "dsh":
-                parts.append(f"bundle: {result.get('bundle_dir')}（{action}）")
-            else:
-                parts.append(f"配置: {mcp.get('path')}（{action}）")
+            parts.append(f"配置: {mcp.get('path')}（{action}）")
         skill = result.get("skill")
         if isinstance(skill, Mapping):
             action = _ACTION_LABELS.get(str(skill.get("action", "")), str(skill.get("action", "")))
@@ -2170,7 +2206,7 @@ def _format_client_list(
     detected: Sequence[str],
     *,
     data_dir: Path,
-    bundle_dir: Path,
+    dsh_patch_path: Path,
     as_json: bool,
 ) -> str:
     if as_json:
@@ -2188,7 +2224,7 @@ def _format_client_list(
             ],
             "detected": list(detected),
             "data_dir": str(data_dir),
-            "dsh_bundle_dir": str(bundle_dir),
+            "dsh_patch_path": str(dsh_patch_path),
         }
         return json.dumps(payload, ensure_ascii=False, indent=2)
     lines = ["QualiQuery 支持的 MCP 客户端："]
@@ -2200,7 +2236,7 @@ def _format_client_list(
     lines.append("")
     lines.append("已检测到: " + (", ".join(detected) if detected else "（无）"))
     lines.append(f"数据目录: {data_dir}")
-    lines.append(f"DSH bundle 将生成到: {bundle_dir}（仅 --client dsh / --all 时写入）")
+    lines.append(f"DSH connector 将写入: {dsh_patch_path}（DSH profile patch；仅 --client dsh / --all 时写入）")
     lines.append("用法: --client <name>（可重复或逗号分隔）| --all | 不指定时自动探测；--scope user|project")
     return "\n".join(lines)
 
@@ -2236,16 +2272,14 @@ def main_from_args(
     )
     cli_data_dir = getattr(args, "data_dir", None)
     data_dir = resolve_data_dir(cli_data_dir, home=home_path, env=env_map)
-    # DSH bundle 永远放用户数据根（而不是 --data-dir 的父目录）：可写、可预测，
-    # 且不会因为 QUALIQUERY_HOME 指到桌面端数据目录而落到 %LOCALAPPDATA% 根。
     user_root = user_data_root(home=home_path, env=env_map, platform=platform)
-    bundle_dir = bundle_dir_for(data_dir, user_root)
+    dsh_patch_path = dsh_profile_patch_path(home_path, env_map)
     detected = detect_clients(home_path, env=env_map, platform=platform)
 
     if list_clients:
         print(
             _format_client_list(
-                detected, data_dir=data_dir, bundle_dir=bundle_dir, as_json=as_json
+                detected, data_dir=data_dir, dsh_patch_path=dsh_patch_path, as_json=as_json
             )
         )
         return 0
@@ -2367,7 +2401,7 @@ def main_from_args(
             "data_dir": str(data_dir),
             "user_data_root": str(user_root),
             "project_root": str(project_root),
-            "dsh_bundle_dir": str(bundle_dir),
+            "dsh_patch_path": str(dsh_patch_path),
             "detected": detected,
             "ok": not failed,
             "clients": results,

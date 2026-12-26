@@ -25,6 +25,7 @@ ROOT = Path(SPECPATH).resolve().parent
 SRC = ROOT / "src"
 WEB_DIST = ROOT / "apps" / "web" / "dist"
 ENTRY = str(ROOT / "scripts" / "desktop_server.py")
+SKILL_FILE = SRC / "qualiquery" / "skills" / "qualiquery" / "SKILL.md"
 
 # ------------------------------------------------------------------ 排除清单
 EXCLUDED_MODULES = [
@@ -110,7 +111,10 @@ a = Analysis(
     # QUALIQUERY_WEB_DIST 传进来（见 src-tauri/src/main.rs），main.py 优先用它；
     # 再内嵌一份等于同一个 1.2MB 目录在安装包里存两遍（这里 zlib 一份、NSIS 一份）。
     # 实测内嵌这份占 417,871 B，去掉后桌面端行为不变（网页服务版走 pip 安装，不含这段）。
-    datas=[],
+    # `qualiquery mcp-install` reads the packaged SKILL.md via
+    # Path(__file__).parent / "skills" / "qualiquery" / "SKILL.md"; include the
+    # single small file so the bundled Python code can install the Skill too.
+    datas=[(str(SKILL_FILE), "qualiquery/skills/qualiquery")],
     hiddenimports=[
         "aiosqlite",
         "sqlalchemy.dialects.sqlite.aiosqlite",

@@ -13,7 +13,7 @@
 | Topics | `china` `compliance` `licenses` `mcp` `llm-tools` `fastapi` `vue3` `scraper` `government-data` | 至少 8 个；`mcp` 与 `llm-tools` 是现在最吃流量的词 |
 | Website | 项目文档站或 Releases 页 | 空的会显得没维护 |
 | Social preview | 用 `docs/screenshots/entity/real-03-result.png` 裁 1280×640 | 卡片图决定点开率 |
-| Releases | 挂 `QualiQuery_0.1.1_x64-setup.exe`（26.11 MiB / 27,378,268 B） | 小白入口，务必在 Release notes 里写 SHA256 `E8804C72…D52138` |
+| Releases | 挂 `QualiQuery_0.1.2_x64-setup.exe`（26.16 MiB / 27,427,269 B） | 小白入口，务必在 Release notes 里写 SHA256 `8345F936…AA508F` |
 | Discussions | 打开 | 把「能不能加 XX 省」引到讨论区，别让 issue 堆 |
 
 ---
@@ -24,7 +24,7 @@
 2. **30 秒接入（MCP）** 放最前 —— 这是 2026 年最容易被转发的一段；
 3. 一张**真实结果截图**（如 `/entity` 查腾讯的 `docs/screenshots/entity/real-03-result.png`）；
 4. 能力矩阵（`docs/CAPABILITY.md` 生成）；
-5. 安装：一键包（26.11 MiB）→ 源码 → Docker（已提供 Dockerfile / compose）；
+5. 安装：一键包（26.16 MiB）→ 源码 → Docker（已提供 Dockerfile / compose）；
 6. 合规边界（只走公开入口、不破解鉴权、MANUAL_ONCE 如实标注）；
 7. 已知限制（增值电信需人工输码、软著未接入、索引覆盖范围）。
 
@@ -40,9 +40,9 @@
 | --- | --- | --- |
 | 覆盖部门 / 口径 / 渠道行 | 9 / 21 / 22 | `docs/CAPABILITY.md`（脚本生成、CI 校验） |
 | 可用口径 / 渠道 | 20/21、21/22；全自动 20、实时 17 | 同上（软著因源站维护未接入） |
-| 安装包（v0.1.1） | 26.11 MiB（27,378,268 B），SHA256 `E8804C72…D52138` | `docs/PACKAGING.md` §10 |
-| 测试 | 412 passed | `pytest -q`，2026-12-23 |
-| 单次全查耗时 | 0.1.0 时记录：腾讯 ~19.5s / baidu.com ~15.3s | `docs/screenshots/entity/real-03-result.png`（v0.1.1 未重测） |
+| 安装包（v0.1.2） | 26.16 MiB（27,427,269 B），SHA256 `8345F936…AA508F` | `docs/PACKAGING.md` §11 |
+| 测试 | 428 passed | `pytest -q`，2026-12-26 |
+| 单次全查耗时 | 0.1.0 时记录：腾讯 ~19.5s / baidu.com ~15.3s | `docs/screenshots/entity/real-03-result.png`（v0.1.2 未重测） |
 | 索引型口径延迟 | ~15ms（复合索引后，0.1.0 时记录） | `docs/FIELD-COVERAGE.md` |
 
 ---
@@ -58,7 +58,7 @@
 
 **给中文开发者**（V2EX / 掘金 / 少数派）：
 > 做背调时最烦的是「一家公司要在十几个政府站分别查」。这个项目把它变成一个输入框，
-> 顺带把验证码、瑞数、SM4 这些坑都趟平了；Windows 一键包 26.11 MiB，也能自己 `pip install` 起网页服务。
+> 顺带把验证码、瑞数、SM4 这些坑都趟平了；Windows 一键包 26.16 MiB，也能自己 `pip install` 起网页服务。
 
 ---
 
@@ -76,6 +76,6 @@
 - **软著查询**：中国版权保护中心公告查询整站维护中，登录版要「登记号 + 关键词」双填并挂腾讯防水墙；
   当前在能力矩阵里显示为未接入（`cnipa/software_copyright`）。
 - **三个浏览器口径**：药监 NMPA、海关、专利需要浏览器内核；Windows 安装包与 Docker 不内置，降级为「未取到」，源码 `pip install -e ".[browser]"` 才可用。
-- **自动更新**：v0.1.1 起可用；v0.1.0 需手动装一次 v0.1.1。真实的「旧版 → 新版」自动升级待下一版验证（见 `docs/UPDATE.md` §7）。
+- **自动更新**：v0.1.1 起可用（当前 0.1.2）；v0.1.0 需手动装一次新版。真实的「0.1.1 → 0.1.2」应用内自动升级尚未实测（见 `docs/UPDATE.md` §7）。
 - **干净 Windows 虚拟机验收**：安装 → 升级 → 卸载尚未执行，见 `docs/INSTALL-CHECKLIST.md`。
 - **Windows Authenticode 代码签名**：暂无；SmartScreen 可能提示。

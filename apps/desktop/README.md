@@ -23,7 +23,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\desktop-build.ps1
 安装包位于 `apps/desktop/src-tauri/target/release/bundle/nsis/`，构建产物不提交到仓库。
 干净的 Windows 虚拟机上的「安装 → 升级 → 卸载」验收清单见 [`docs/INSTALL-CHECKLIST.md`](../../docs/INSTALL-CHECKLIST.md)（尚未完成）。
 
-## 自动更新（v0.1.1 起）
+## 自动更新（v0.1.1 起；当前 0.1.2）
 
 - 依赖：`tauri-plugin-updater`（验签 + 清单）、`tauri-plugin-process`；`bundle.createUpdaterArtifacts = true`。
 - 公钥在 `tauri.conf.json → plugins.updater.pubkey`；**私钥不入库**。构建时设
@@ -32,7 +32,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\desktop-build.ps1
   `desktop_update_install`、`desktop_update_probe_mirrors`。候选源顺序 / 镜像回退 / 自定义清单见 `docs/UPDATE.md`。
 - Web 侧在「设置 → 更新」tab（`apps/web/src/components/settings/UpdateSection.vue`）；页面通过
   `capabilities/default.json` 的 `remote.urls` 允许 `http://127.0.0.1:17823/*` 调用桌面 IPC。
-- 生成清单：`python scripts/make-latest-json.py --version 0.1.1`。完整发布步骤见 `docs/UPDATE.md` §6。
+- 生成清单：`python scripts/make-latest-json.py --version 0.1.2`。完整发布步骤见 `docs/UPDATE.md` §6。
 
 ## 轻量依赖与浏览器边界
 

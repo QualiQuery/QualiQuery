@@ -2,6 +2,32 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义参考 SemVer。
 
+## [0.1.2] — 2026-12-26
+
+**首次发布到 PyPI；重建 Windows 安装包；DSH 改用官方 MCP Connectors（不再生成插件 bundle）。**
+`pytest -q` **428 passed**（`tests/test_mcp_install.py` 77 项）。
+
+### 新增
+
+- **PyPI 首发**：`qualiquery==0.1.2`（wheel 240,550 B、sdist 280,346 B）。`pip install "qualiquery[mcp]==0.1.2"` / `uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp` 可用；`mcp` 仍是 optional extra（用 MCP 必带 `[mcp]`）。
+- **Windows 安装包 v0.1.2 重建**：27,427,269 B / 26.16 MiB，SHA256 `8345F936537C13155F42BCE24363EA19BE27887117DC7C5B4A64195D8AAA508F`；sidecar 25,001,343 B（含最新 MCP/DSH 代码与包内 `SKILL.md`），打包后 `/api/health` = 0.1.2。updater 清单改为 `v0.1.2`（0.1.1 客户端可收到 0.1.2）。
+- **`mcp-install --client dsh` 走官方 MCP 连接器**：向 DSH profile 的 `cordis.patch.yml` 写入/更新连接器行 `mcp-server-qualiquery`（`@deepseek-ai/dsh-mcp-manager/server`，stdio，`serverName: qualiquery`，`toolCallTimeoutMs: 190000`），等同 Connectors UI 的「添加 MCP 服务器」。**不再生成 `dsh-bundle` 插件文件、不改 `dsh.profile.bundles`、不调用 plugin_manager**。保留其它 rows/注释、备份、幂等、`--uninstall` 可移除；`DSH_PROFILE_DIR` / `DSH_HOME` / `DSH_PROFILE` 定位 profile。
+- README 的 Cursor / VS Code 安装按钮改用 PyPI `qualiquery[mcp]==0.1.2`；`docs/MCP.md` 增加 Connectors 说明、连接器行格式、参数与排错。
+
+### 修正
+
+- `mcp-install` 保留已有 `qualiquery` 条目的用户自定义字段（`timeout` / `disabled` / extra `env`；Codex `startup_timeout_sec` 等），只更新本工具管理键；TOML 合并/替换仍保留注释和其它表。
+- `COPILOT_HOME` / `CODEX_HOME` 参与路径与探测；`--data-dir` / `QUALIQUERY_HOME` 场景下 DSH 的配置不再依赖数据目录父级。
+- `mcp-install` 预检 `mcp` 依赖：运行环境缺 `[mcp]` 时直接报错，不写必然无法启动的配置。
+- 清理旧 DSH bundle 代码（连同其 symlink 写入/误删风险）；其它客户端保持备份、原子写、幂等、损坏不覆盖。
+- 版本号 everywhere 0.1.1 → 0.1.2（含 MCP Registry 草稿、Cargo.lock）；更新文档数字（428 passed / 26.16 MiB / 新 SHA）。
+
+### 已知限制
+
+- PyPI 0.1.2 已发布；MCP Registry 的 `integrations/mcp-registry/server.json` 仍是草稿（尚未 `mcp-publisher publish`）。
+- 安装包未在干净 Windows VM 验收；真实 0.1.1→0.1.2 应用内自动升级、真实 GUI 客户端逐一点击、DSH 重启后连接器现场工具列表仍未验证。
+- 安装包仍无 Authenticode 代码签名；Docker 镜像本轮未重建；真实政府站查询本轮未重跑。
+
 ## [0.1.1] — 2026-12-23
 
 新增 **MCP + Agent Skill 一键接入**、桌面端**自动更新**与**GitHub 加速镜像回退**；修复文档数字漂移。
@@ -108,5 +134,6 @@
   海关/广电为索引快照，需 `qualiquery index` 增量刷新。
 - `uvx` 分发未提供。
 
+[0.1.2]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.2
 [0.1.1]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.1
 [0.1.0]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.0
