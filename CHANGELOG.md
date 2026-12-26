@@ -2,6 +2,30 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义参考 SemVer。
 
+## [0.1.4] — 2026-12-26
+
+**修复 DSH MCP 连接器写错 patch 格式（hotfix）**；PyPI 0.1.4 / 安装包 / MCP Registry 0.1.4 重新发布。
+`pytest -q` **437 passed**（`tests/test_mcp_install.py` 86 项）。
+
+### 修复
+
+- **DSH `mcp-server-qualiquery` 必须写在顶层 `- insert:` 列表内**。0.1.3 写成顶层直接 `- id:` 项，被 DSH Loader 当作不存在的 row override 而忽略；重启后工具未加载。0.1.4 按 DSH 0.3.0-rc.5 `ConfigEditor.insert` 格式写入/更新：
+  ```yaml
+  - insert:
+    - id: mcp-server-qualiquery
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      config: ...
+  ```
+  共享 insert 列表保留其它 rows；旧 direct 行安装时迁移、卸载可移除；多匹配报错不写；备份/幂等/dry-run 保留。
+- 实测：迁移真实 profile 后 DSH watcher 热加载，`Config.listConfigs` 出现 `include:mcp-server-qualiquery`（schema），当前会话实际出现 MCP server `qualiquery` 的 5 个只读工具；不改 profile bundles、不装插件。
+- `docs/MCP.md` 的 DSH YAML 示例修正为 `insert:` 包装，并加失败原因说明。
+
+### 重新发布
+
+- 安装包 **0.1.4**：33,041,276 B / 31.51 MiB，SHA256 `C5259D628657B4E70B4B09EA01F96040D28434F37BCA78811D7F811C4F9FBFE2`；sidecar 30,738,464 B；签名/清单/校验和已验证。
+- PyPI `qualiquery==0.1.4`（wheel 241,497 B / sdist 283,042 B）已上传；MCP Registry `io.github.QualiQuery/qualiquery` 更新 0.1.4。
+- 真实更新实测：`0.1.2` NSIS 安装在测试目录后执行已发布 `0.1.3` 安装包 `/S /UPDATE` → rc 0，文件真实更新为 0.1.3（sidecar 30,734,883 B）。**未完成** UI 全链路：自动化会话中启动桌面 exe 在 Tauri setup 报 `拒绝访问 (os error 5)`（0.1.0 备份、0.1.3 构建均同）；SmartScreen 对未签名 exe 提示。无 Authenticode 证书，代码签名未做。
+
 ## [0.1.3] — 2026-12-26
 
 **桌面安装包内嵌 MCP server / CLI；PyPI 0.1.3；MCP 官方 Registry 工作流。**
@@ -153,6 +177,7 @@
   海关/广电为索引快照，需 `qualiquery index` 增量刷新。
 - `uvx` 分发未提供。
 
+[0.1.4]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.4
 [0.1.3]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.3
 [0.1.2]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.2
 [0.1.1]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.1

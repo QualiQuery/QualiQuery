@@ -1,6 +1,6 @@
 # QualiQuery 设计文档
 
-> 状态：**v0.1.3 已实现**（9 部门 / 21 个口径 / 22 个渠道行，20/21 口径可用；12 个适配器；428 passed）
+> 状态：**v0.1.4 已实现**（9 部门 / 21 个口径 / 22 个渠道行，20/21 口径可用；12 个适配器；437 passed）
 > 最后更新：2026-12-23
 > 适用读者：本人（后续开发）、适配器贡献者、想复用本层设计的同类项目
 
@@ -12,7 +12,7 @@
 | --- | --- | --- | --- | --- |
 | D1 | 前端框架 | **Vue 3 + Vite + TypeScript + NaiveUI + Pinia** | 核心视图是多源对比表格、证照详情描述列表、状态标签，NaiveUI 的 `n-data-table` / `n-descriptions` / `n-tag` 直接对上；中文文档完整 | 中（后端 API 不变即可换） |
 | D2 | 交付形态 | **Web-first**：单个 uvicorn 进程同时托管 API 与前端静态产物 | 一条 `docker run` 即可用；贡献者不必装 Rust；长任务 + 定时监测本身就是服务端形态 | 高（壳是外层） |
-| D3 | 桌面壳 | **已实现**：Tauri 壳 + PyInstaller 打的 sidecar（v0.1.3 安装包 31.51 MiB，含自动更新）；不内嵌浏览器内核 | 早期担心 PyInstaller 带 Playwright/onnxruntime 会爆炸；实际移除 numpy、按需排除后 sidecar 约 30.7 MB（0.1.3 内嵌 MCP 后），见 `docs/PACKAGING.md` | 高 |
+| D3 | 桌面壳 | **已实现**：Tauri 壳 + PyInstaller 打的 sidecar（v0.1.4 安装包 31.51 MiB，含自动更新）；不内嵌浏览器内核 | 早期担心 PyInstaller 带 Playwright/onnxruntime 会爆炸；实际移除 numpy、按需排除后 sidecar 约 30.7 MB（0.1.4 内嵌 MCP 后），见 `docs/PACKAGING.md` | 高 |
 | D4 | 依赖重量 | **轻量优先**：核心依赖只到 `curl_cffi` + `numpy` + `Pillow`；Playwright 为 **optional extra** | 参考项目 ICP_Query 全程无 Playwright，纯 aiohttp + 图像算法就解开了缺口滑块。浏览器只在 JS 挑战/行为验证时按需加载 | 高 |
 | D5 | 存储 | **SQLite + SQLAlchemy 2.0 (async, aiosqlite)**，单文件库；预留 PostgreSQL DSN | 个人使用无需外部服务；单文件便于备份与取证归档 | 中 |
 | D6 | 任务队列 | **DB 表即队列 + 进程内 asyncio worker pool**，不引 Redis/Celery | 与 D5 一致；项目量级（单人、几十任务）远达不到 Celery 的门槛 | 中 |
@@ -32,7 +32,7 @@
 | 摩擦 | 具体表现 | 本项目的对策 |
 | --- | --- | --- |
 | **入口分散** | 十余个政务系统、域名各异、常按省分割、跨省企业要反复切换 | 统一 `target` 抽象 + 自动路由到相关源 |
-| **反爬前置** | 在拿到表单之前先遇到 `521`（创宇盾）或 `428`（自研 WAF） | 传输层指纹伪装 + Cookie 桥 |
+| **反爬前置** | 在拿到表单之前先遇到 `521`（创宇盾）或 `437`（自研 WAF） | 传输层指纹伪装 + Cookie 桥 |
 | **验证码反人类** | 缺口滑块、九宫格点选、图片字符、极验行为轨迹，四类形态并存 | 求解器分层 + 注册表 + 会话复用降低触发 |
 | **结果不可用** | 只有 HTML，无结构、无对比、无留痕 | 领域模型 + 证据层 + 矩阵视图 |
 
@@ -284,8 +284,8 @@ PER_HOST_MIN_INTERVAL = {"default": (0.25, 0.6)}  # 带抖动的令牌桶（速�
 | --- | --- | --- | --- |
 | `gsxt.gov.cn` / 省站 | **521**（本次）／**403**（侦察复现，响应体含 `help.yunaq.com/black_whitelist.html`） | nginx / 878 B | 阿里云盾在**验证码之前**就拦掉非浏览器流量；机房 IP 基本不可用，需住宅/移动 IP |
 | `beian.miit.gov.cn` | **521**（任意路径） | nginx / 878 B | 创宇盾在 WAF/CDN 层，连 HTML 都拿不到；滑块是第二道门 |
-| `credit.customs.gov.cn` | **428** | `Server: SingleWindow` / 2615 B | 瑞数类动态 JS 防护：首访 428 → 下发混淆 JS → 算出 cookie 才放行 |
-| `datasearch.nmpa.gov.cn` | **428** | 跳 `url_change.html` | 同上，同族防护 |
+| `credit.customs.gov.cn` | **437** | `Server: SingleWindow` / 2615 B | 瑞数类动态 JS 防护：首访 437 → 下发混淆 JS → 算出 cookie 才放行 |
+| `datasearch.nmpa.gov.cn` | **437** | 跳 `url_change.html` | 同上，同族防护 |
 | `beian.cac.gov.cn` | 200 | Vue SPA / 3.7 KB | **v3 列表接口无验证码可全量枚举**；v2 精确检索走 AJ-Captcha 拼图 |
 | `beian.mps.gov.cn` | 200 | Vue SPA / 723 B | `POST /cyber_portal/query/websearch` 存在，返回 `{"code":999,"data":"验证失败"}`，即只卡验证码；前端 `captchaType:"clickWord"` |
 | `dxzhgl.miit.gov.cn` | 200 | SPA / 931 B | 首页自研滑块（`vendor.js` 内无 geetest/AJ-Captcha，是 Element UI slider） |
@@ -307,7 +307,7 @@ PER_HOST_MIN_INTERVAL = {"default": (0.25, 0.6)}  # 带抖动的令牌桶（速�
 
 ```
 L1 直连       curl_cffi.AsyncSession(impersonate="chrome")
-                ↓ 遇 521 / 428 / JS challenge
+                ↓ 遇 521 / 437 / JS challenge
 L2 Cookie 桥  启动 headless 浏览器过一次挑战
               → 导出 cookies + 关键 localStorage
               → 注回 HTTP 会话，继续用 curl_cffi 走请求
@@ -566,7 +566,7 @@ QualiQuery/
 | # | 风险 | 影响 | 应对 | 触发信号 |
 | --- | --- | --- | --- | --- |
 | R1 | 目标站接口/签名变更，适配器集体失效 | 高（功能直接不可用） | 每源 fixture 契约测试进 CI；`adapter_version` 入库，解析失败立即分类为 `parse_error` | 测试红 / 线上 `parse_error` 突增 |
-| R2 | 521/428 挑战升级（引入需真人行为的验证） | 高 | L2 Cookie 桥 + L3 人工兜底；源健康度面板暴露真实状态 | `blocked` 率超过阈值 |
+| R2 | 521/437 挑战升级（引入需真人行为的验证） | 高 | L2 Cookie 桥 + L3 人工兜底；源健康度面板暴露真实状态 | `blocked` 率超过阈值 |
 | R3 | 极验行为验证无法稳定自动化 | 中 | 承认并降级：`partial` + 明确提示，不假装成功 | gsxt 源持续 `captcha_failed` |
 | R4 | 出口 IP 被封 | 中 | IPv6 池 / 代理 / 退避冷却 | 同域连续 `blocked` |
 | R5 | 数据不准确被当成官方核验 | 中（法律/声誉） | 每条记录标观测时间 + 非官方声明；confidence 规则公开可查 | 用户反馈"用了这个判断错了" |
@@ -656,7 +656,7 @@ QualiQuery/
 3. **公安备案与 ICP 备案的主体关联键**是域名还是主体名称？能否自动 join？（这决定矩阵能不能把"同一个网站的备案与公安备案"合成一行）
 4. **企业名 → USCC 的可靠映射**——这是整个矩阵的 join key，也是当前最大缺口。gsxt 恰好是最难打的源，形成"要主键就得过最硬的墙"的悖论，需要单独找路子（如企业名称与代码出现在同一份批次名单里）。
 5. **各省药监/市场监管站的验证码分布**：多少纯字符码、多少滑块、多少裸 IP 直链？（`spaqjg.e-cqs.cn` 的 `index.js` 里硬编码了一批省级 IP，需逐个探活）
-6. **`credit.customs.gov.cn` 的 428 判定依据**：UA 判定、TLS 指纹，还是必须执行动态 JS？（决定能否用 `curl_cffi` 过而不启浏览器）
+6. **`credit.customs.gov.cn` 的 437 判定依据**：UA 判定、TLS 指纹，还是必须执行动态 JS？（决定能否用 `curl_cffi` 过而不启浏览器）
 7. **`gsxt` 省站验证码模式清单**：主站与各省站分别属于 online / offline / 点选哪一档？必须逐省实测，不能用"gsxt 一律极验 online"概括（历史记录里 `sh.gsxt.gov.cn` 曾走 offline 模式 `version 3.3.0`）。
 8. **文旅检索入口**：`gs.ccm.mct.gov.cn/lic/{id}` 只能按 ID 直取，公开检索入口在哪？（`ccm.mcprc.gov.cn` 已 DNS 失效，实际域名为 `ccm.mct.gov.cn`）
 9. **各源 robots.txt 与实际频控阈值**（侦察给了第三方经验值：ICP query 5 次/分钟、黑名单 3 次/分钟，实测未复现，需自测）。

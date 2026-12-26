@@ -1,6 +1,6 @@
-# 发布操作清单（0.1.3）
+# 发布操作清单（0.1.4）
 
-> 状态（2026-12-26）：**v0.1.3 已发布**——PyPI `qualiquery==0.1.3`、GitHub Release `v0.1.3`（安装包 + .sig + 三份 latest 清单 + SHA256SUMS）。
+> 状态（2026-12-26）：**v0.1.4 已发布**——PyPI `qualiquery==0.1.4`、GitHub Release `v0.1.4`（安装包 + .sig + 三份 latest 清单 + SHA256SUMS）。
 > 本页保留为下一次发布的操作清单；下面命令里的版本号/资产名请按目标版本替换。
 > 首次自动更新的机制、签名与镜像见 [`UPDATE.md`](UPDATE.md)；安装包实测见 [`PACKAGING.md`](PACKAGING.md) §11。
 
@@ -24,7 +24,7 @@
 
 ```powershell
 $py = 'E:\ProgramData\Miniconda3\envs\qualiquery\python.exe'
-& $py -m pytest -q                 # 428 passed
+& $py -m pytest -q                 # 437 passed
 & $py -m ruff check src tests scripts/make-latest-json.py   # All checks passed
 pnpm --dir apps/web build          # vue-tsc + vite build, exit 0
 & $py scripts\capability_matrix.py .tmp\CAP-012.md   # 与 docs/CAPABILITY.md 逐字节一致
@@ -46,20 +46,20 @@ $env:PATH = 'E:\ProgramData\Miniconda3\envs\qualiquery;E:\ProgramData\Miniconda3
 
 **打包后必验（不可只看构建 exit 0）：**
 
-- `dist\qualiquery-server.exe` 或 `target\release\qualiquery-server.exe` 用独立空 `QUALIQUERY_HOME` 启动 `--help` / `/api/health`，确认返回 `version=0.1.3`；见 `PACKAGING.md` §10。
+- `dist\qualiquery-server.exe` 或 `target\release\qualiquery-server.exe` 用独立空 `QUALIQUERY_HOME` 启动 `--help` / `/api/health`，确认返回 `version=0.1.4`；见 `PACKAGING.md` §10。
 - `SHA256SUMS.txt` 的哈希 = 安装包实际哈希；`dist\update\latest*.json` 的 `sha256` 与其一致；`.sig` 与 `make-latest-json.py` 产出一致。
 - 安装包 fail-safe：**签名、清单、配置接口通过 ≠ 安装/升级/卸载已验收**（见 §6）。
 
 ## 2. 同步到发布仓并提交
 
-工作区外的 `HANDOFF-DSH-20261223.md`、本机私有目录、tmp 构建垃圾不要同步。应当同步的是开发仓 `git status` 里除 `HANDOFF-DSH-20261223.md` 与 `pip-build-*` 之外的所有改动和新增文件（v0.1.3 共 47 个路径，以 `git status` 为准）：
+工作区外的 `HANDOFF-DSH-20261223.md`、本机私有目录、tmp 构建垃圾不要同步。应当同步的是开发仓 `git status` 里除 `HANDOFF-DSH-20261223.md` 与 `pip-build-*` 之外的所有改动和新增文件（v0.1.4 共 47 个路径，以 `git status` 为准）：
 
 - 版本号：`pyproject.toml`、`src/qualiquery/__init__.py`、`server.json`、`apps/web/package.json`、`apps/desktop/package.json`、`apps/desktop/src-tauri/tauri.conf.json`、`Cargo.toml`、`Cargo.lock`
 - 更新器：`apps/desktop/src-tauri/src/main.rs`、`src/update.rs`、`capabilities/default.json`、`scripts/desktop-build.ps1`、`apps/web/src/components/settings/UpdateSection.vue`、`apps/web/src/utils/desktopUpdate.ts`、`apps/web/src/pages/SettingsPage.vue`、`apps/web/src/layouts/DefaultLayout.vue`、`apps/web/src/utils/config.ts`、`apps/web/package.json` + `pnpm-lock.yaml`
 - 后端：`src/qualiquery/core/config.py`、`src/qualiquery/api/routes_meta.py`、`config.example.yml`
 - MCP + Skill：`.agents/skills/qualiquery/SKILL.md`、`src/qualiquery/skills/qualiquery/SKILL.md`、`src/qualiquery/mcp_install.py`、`tests/test_mcp_install.py`、`integrations/mcp-registry/server.json`、`src/qualiquery/main.py`、`src/qualiquery/mcp_server.py`、`tests/test_mcp.py`、`pyproject.toml`
 - 脚本/测试：`scripts/make-latest-json.py`、`tests/test_update_config.py`、`scripts/README.md`
-- 文档：`README.md`、`README.en.md`、`CHANGELOG.md`、`docs/UPDATE.md`、`docs/RELEASE-NOTES-0.1.3.md`、`docs/PACKAGING.md`、`docs/PUBLISH.md`、`docs/release-readiness.md`、`docs/LAUNCH.md`、`docs/INSTALL-CHECKLIST.md`、`docs/DESIGN.md`、`docs/MCP.md`、`server.json`、`SHA256SUMS.txt`、`.github/workflows/desktop-release.yml`、`apps/desktop/README.md`
+- 文档：`README.md`、`README.en.md`、`CHANGELOG.md`、`docs/UPDATE.md`、`docs/RELEASE-NOTES-0.1.4.md`、`docs/PACKAGING.md`、`docs/PUBLISH.md`、`docs/release-readiness.md`、`docs/LAUNCH.md`、`docs/INSTALL-CHECKLIST.md`、`docs/DESIGN.md`、`docs/MCP.md`、`server.json`、`SHA256SUMS.txt`、`.github/workflows/desktop-release.yml`、`apps/desktop/README.md`
 
 同步后在发布仓复核：
 
@@ -74,33 +74,33 @@ git -C E:\QualiQuery-release diff --check
 
 ```powershell
 git -C E:\QualiQuery-release add -A
-git -C E:\QualiQuery-release commit -m "release: QualiQuery 0.1.3 — 桌面自动更新与 GitHub 镜像回退"
-git -C E:\QualiQuery-release tag -a v0.1.3 -m "QualiQuery 0.1.3"
+git -C E:\QualiQuery-release commit -m "release: QualiQuery 0.1.4 — 桌面自动更新与 GitHub 镜像回退"
+git -C E:\QualiQuery-release tag -a v0.1.4 -m "QualiQuery 0.1.4"
 git -C E:\QualiQuery-release push origin main
-git -C E:\QualiQuery-release push origin v0.1.3
+git -C E:\QualiQuery-release push origin v0.1.4
 ```
 
 ## 3. 打 Release 并上传资产
 
-GitHub → Releases → **Draft a new release** → 选择已有 tag `v0.1.3`，标题 `QualiQuery 0.1.3`，正文复制 [`RELEASE-NOTES-0.1.3.md`](RELEASE-NOTES-0.1.3.md)。上传 assets：
+GitHub → Releases → **Draft a new release** → 选择已有 tag `v0.1.4`，标题 `QualiQuery 0.1.4`，正文复制 [`RELEASE-NOTES-0.1.4.md`](RELEASE-NOTES-0.1.4.md)。上传 assets：
 
 | 文件 | 来源 | 必需 |
 | --- | --- | --- |
-| `QualiQuery_0.1.3_x64-setup.exe` | `apps/desktop/src-tauri/target/release/bundle/nsis/` | 是 |
-| `QualiQuery_0.1.3_x64-setup.exe.sig` | 同目录 | 是（updater 验签） |
+| `QualiQuery_0.1.4_x64-setup.exe` | `apps/desktop/src-tauri/target/release/bundle/nsis/` | 是 |
+| `QualiQuery_0.1.4_x64-setup.exe.sig` | 同目录 | 是（updater 验签） |
 | `latest.json` | `dist/update/` | 是（直连清单） |
 | `latest-ghproxy-net.json` | `dist/update/` | 是（ghproxy.net 专属清单） |
 | `latest-gh-proxy-com.json` | `dist/update/` | 是（gh-proxy.com 专属清单） |
 | `SHA256SUMS.txt` | 仓库根 | 是 |
 
-勾选 **Set as the latest release** → Publish。**不要覆盖 / 删除 v0.1.0 的 Release 与资产**。三条 `latest*.json` 与 `.sig`、安装包必须出自同一次构建；发布前用 `scripts/make-latest-json.py --version 0.1.3` 重新生成并比对。
+勾选 **Set as the latest release** → Publish。**不要覆盖 / 删除 v0.1.0 的 Release 与资产**。三条 `latest*.json` 与 `.sig`、安装包必须出自同一次构建；发布前用 `scripts/make-latest-json.py --version 0.1.4` 重新生成并比对。
 
 发布后验证：
 
-1. 浏览器打开 `https://github.com/QualiQuery/QualiQuery/releases/latest/download/latest.json`，确认 `version=0.1.3` 且 `platforms.windows-x86_64-nsis` 有 `url/signature`；
-2. 打开直连 URL、两个镜像 URL，核对下载到的文件 SHA256 = `D29A2751…B52464`（镜像结果随网络波动，可用客户端「探测可用更新源」复测）；
-3. 在 v0.1.3 客户端的「设置 → 更新」点检查更新，应提示已是最新；`/api/health` 的 version 应为 0.1.3；
-4. 安装 v0.1.0 的旧客户端仍指向旧版本，不自动升级（v0.1.0 没有更新器），发布说明要明确请用户手动安装一次 v0.1.3。
+1. 浏览器打开 `https://github.com/QualiQuery/QualiQuery/releases/latest/download/latest.json`，确认 `version=0.1.4` 且 `platforms.windows-x86_64-nsis` 有 `url/signature`；
+2. 打开直连 URL、两个镜像 URL，核对下载到的文件 SHA256 = `C5259D62…FBFE2`（镜像结果随网络波动，可用客户端「探测可用更新源」复测）；
+3. 在 v0.1.4 客户端的「设置 → 更新」点检查更新，应提示已是最新；`/api/health` 的 version 应为 0.1.4；
+4. 安装 v0.1.0 的旧客户端仍指向旧版本，不自动升级（v0.1.0 没有更新器），发布说明要明确请用户手动安装一次 v0.1.4。
 
 ## 4. 仓库设置（v0.1.0 已做，保留）
 
@@ -109,7 +109,7 @@ GitHub → Releases → **Draft a new release** → 选择已有 tag `v0.1.3`，
 
 ## 5. 发布帖（比代码更影响传播）
 
-`docs/LAUNCH.md` 有骨架。第一屏先给结论：一句话（输入公司名/域名 → 带时间戳与证据链的资质矩阵）、硬数字（9 部门 / 21 口径 / 22 渠道行；20/21 口径可用；v0.1.3 安装包 31.51 MiB；428 测试）、一张真实结果图；再讲边界与更新器（v0.1.1 起可应用内更新，当前 0.1.3，含 GitHub 加速镜像回退）。不要写未测过的数字或把“已实现更新器”写成“已完成全套升级验收”。
+`docs/LAUNCH.md` 有骨架。第一屏先给结论：一句话（输入公司名/域名 → 带时间戳与证据链的资质矩阵）、硬数字（9 部门 / 21 口径 / 22 渠道行；20/21 口径可用；v0.1.4 安装包 31.51 MiB；437 测试）、一张真实结果图；再讲边界与更新器（v0.1.1 起可应用内更新，当前 0.1.4，含 GitHub 加速镜像回退）。不要写未测过的数字或把“已实现更新器”写成“已完成全套升级验收”。
 
 发布顺序建议：GitHub Release → 即刻/知乎 → V2EX → 少数派（可选）。
 
@@ -120,8 +120,8 @@ GitHub → Releases → **Draft a new release** → 选择已有 tag `v0.1.3`，
 ## 7. 仍未做（诚实清单）
 
 - 干净 Windows 虚拟机的「安装 → 升级 → 卸载」验收未做，见 [`INSTALL-CHECKLIST.md`](INSTALL-CHECKLIST.md)。
-- v0.1.3 自动更新只验证了签名、清单、配置与冻结 sidecar；真实旧版→新版的 NSIS `/UPDATE` 自动升级待下一版发布实测（v0.1.0 没有更新器，不能作为起点）。v0.1.3 还要在 Windows 上实测“检查更新 → 下载 → 安装”。
+- v0.1.4 自动更新只验证了签名、清单、配置与冻结 sidecar；真实旧版→新版的 NSIS `/UPDATE` 自动升级待下一版发布实测（v0.1.0 没有更新器，不能作为起点）。v0.1.4 还要在 Windows 上实测“检查更新 → 下载 → 安装”。
 - 安装包未做 Windows Authenticode 代码签名，SmartScreen 提示可能仍在。
 - 三个口径需浏览器内核（源码 `pip install -e ".[browser]"` 可用；安装包与 Docker 不内置）。
 - 软著未接入；增值电信实时查询需人工 7 位码。
-- v0.1.1 已发布并保留；v0.1.3 与 PyPI 0.1.3 同样已发布。若此页与 GitHub/PyPI 实际显示不一致，以线上为准。
+- v0.1.1 已发布并保留；v0.1.4 与 PyPI 0.1.4 同样已发布。若此页与 GitHub/PyPI 实际显示不一致，以线上为准。

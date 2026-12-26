@@ -964,7 +964,7 @@ def build_dsh_connector_item(data_dir: Path | str) -> dict[str, Any]:
     }
 
 
-def _render_dsh_items(items: Sequence[Mapping[str, Any]]) -> str:
+def _render_dsh_items(items: Sequence[Any]) -> str:
     return yaml.safe_dump(
         list(items),
         allow_unicode=True,
@@ -1091,49 +1091,142 @@ def _dsh_append_text(text: str, item_text: str) -> str:
     return prefix + item_text
 
 
-def _dsh_upsert_text(
+def _dsh_connector_wrapper(item: Mapping[str, Any]) -> dict[str, Any]:
+    """DSH ConfigEditor.insert 要求的顶层 patch 项：``- insert: [row, ...]``。"""
+    return {"insert": [item]}
+
+
+def _dsh_connector_locations(items: Sequence[Any]) -> list[tuple[str, int, int | None]]:
+    """找出所有 qualiquery connector 行：顶层 legacy direct 行或顶层 insert 序列里的行。"""
+    locations: list[tuple[str, int, int | None]] = []
+    for top_index, top in enumerate(items):
+        if not isinstance(top, Mapping):
+            continue
+        if top.get("id") == DSH_CONNECTOR_ID:
+            locations.append(("direct", top_index, None))
+        insert = top.get("insert")
+        if isinstance(insert, list):
+            for inner_index, row in enumerate(insert):
+                if isinstance(row, Mapping) and row.get("id") == DSH_CONNECTOR_ID:
+                    locations.append(("insert", top_index, inner_index))
+    return locations
+
+
+def _dsh_token_replacement(
+    path: Path,
+    text: str,
+    root: yaml.nodes.SequenceNode | None,
+    *,
+    top_index: int | None,
+    replacement_text: str,
+    expected: list[Any],
+) -> tuple[str, list[Any]]:
+    """替换（或删除）一个顶层 item；flow 风格则安全地整表重排。"""
+    if root is not None and root.flow_style:
+        if root.value and "#" in text:
+            raise _MCPError(f"{path} 的顶层列表是 flow 风格且含注释，无法安全改写；未修改文件")
+        return (_render_dsh_items(expected) if expected else "[]\n"), expected
+    if top_index is None:
+        return _dsh_append_text(text, replacement_text), expected
+    if root is None:
+        raise _MCPError(f"{path} 的顶层列表无法安全定位条目；未修改文件")
+    ranges = _dsh_block_ranges(path, text, root)
+    start, end = ranges[top_index]
+    return text[:start] + replacement_text + text[end:], expected
+
+
+def _dsh_install_text(
     path: Path,
     text: str,
     root: yaml.nodes.SequenceNode | None,
     loaded: list[Any],
-    index: int | None,
+    location: tuple[str, int, int | None] | None,
     item: dict[str, Any],
 ) -> tuple[str, list[Any]]:
-    item_text = _render_dsh_items([item])
-    if root is None:
-        # 空文件或仅注释：追加到末尾，保留原有注释。
-        return _dsh_append_text(text, item_text), [*loaded, item]
-    if root.flow_style:
-        if not root.value:
-            # 空 flow 列表 `[]`：只替换方括号本身，保留周边注释。
-            start, end = root.start_mark.index, root.end_mark.index
-            return text[:start] + item_text + text[end:], [item]
-        if "#" in text:
-            raise _MCPError(f"{path} 的顶层列表是 flow 风格且含注释，无法安全改写；未修改文件")
-        if index is None:
-            expected = [*loaded, item]
-        else:
-            expected = list(loaded)
-            expected[index] = item
-        return _render_dsh_items(expected), expected
-    ranges = _dsh_block_ranges(path, text, root)
-    if index is None:
-        return _dsh_append_text(text, item_text), [*loaded, item]
-    start, end = ranges[index]
-    expected = list(loaded)
-    expected[index] = item
-    return text[:start] + item_text + text[end:], expected
+    if location is None:
+        wrapper = _dsh_connector_wrapper(item)
+        expected = [*loaded, wrapper]
+        if root is not None and root.flow_style:
+            if not root.value:
+                # 空 flow 列表 `[]`：只替换方括号本身，保留周边注释。
+                start, end = root.start_mark.index, root.end_mark.index
+                item_text = _render_dsh_items([wrapper])
+                return text[:start] + item_text + text[end:], expected
+            return _dsh_token_replacement(
+                path, text, root, top_index=None, replacement_text="", expected=expected
+            )
+        return _dsh_token_replacement(
+            path,
+            text,
+            root,
+            top_index=None,
+            replacement_text=_render_dsh_items([wrapper]),
+            expected=expected,
+        )
+
+    kind, top_index, inner_index = location
+    if kind == "direct":
+        # legacy 直接顶层行：迁移为 `- insert:` 包装，放到原位置。
+        _ensure_dsh_connector_row(path, loaded[top_index])
+        wrapper = _dsh_connector_wrapper(item)
+        expected = list(loaded)
+        expected[top_index] = wrapper
+        replacement_text = _render_dsh_items([wrapper])
+    else:
+        assert inner_index is not None
+        wrapper_old = loaded[top_index]
+        assert isinstance(wrapper_old, Mapping)
+        insert_list = wrapper_old.get("insert")
+        assert isinstance(insert_list, list)
+        _ensure_dsh_connector_row(path, insert_list[inner_index])
+        new_insert = list(insert_list)
+        new_insert[inner_index] = item
+        wrapper = dict(wrapper_old)
+        wrapper["insert"] = new_insert
+        expected = list(loaded)
+        expected[top_index] = wrapper
+        replacement_text = _render_dsh_items([wrapper])
+    return _dsh_token_replacement(
+        path,
+        text,
+        root,
+        top_index=top_index,
+        replacement_text=replacement_text,
+        expected=expected,
+    )
 
 
-def _dsh_remove_text(
+def _dsh_uninstall_text(
     path: Path,
     text: str,
     root: yaml.nodes.SequenceNode | None,
     loaded: list[Any],
-    index: int,
+    location: tuple[str, int, int | None],
 ) -> tuple[str, list[Any]]:
+    kind, top_index, inner_index = location
     expected = list(loaded)
-    expected.pop(index)
+    if kind == "direct":
+        _ensure_dsh_connector_row(path, loaded[top_index])
+        expected.pop(top_index)
+        replacement_text = ""
+    else:
+        assert inner_index is not None
+        wrapper_old = loaded[top_index]
+        assert isinstance(wrapper_old, Mapping)
+        insert_list = wrapper_old.get("insert")
+        assert isinstance(insert_list, list)
+        _ensure_dsh_connector_row(path, insert_list[inner_index])
+        if len(insert_list) == 1:
+            # 只有我们的行：整个顶层 insert item 一并移除。
+            expected.pop(top_index)
+            replacement_text = ""
+        else:
+            remaining = [row for i, row in enumerate(insert_list) if i != inner_index]
+            wrapper = dict(wrapper_old)
+            wrapper["insert"] = remaining
+            expected[top_index] = wrapper
+            replacement_text = _render_dsh_items([wrapper])
+
     if root is not None and root.flow_style:
         if root.value and "#" in text:
             raise _MCPError(f"{path} 的顶层列表是 flow 风格且含注释，无法安全改写；未修改文件")
@@ -1141,8 +1234,8 @@ def _dsh_remove_text(
     if root is None:
         raise _MCPError(f"{path} 的顶层列表无法安全定位条目；未修改文件")
     ranges = _dsh_block_ranges(path, text, root)
-    start, end = ranges[index]
-    new_text = text[:start] + text[end:]
+    start, end = ranges[top_index]
+    new_text = text[:start] + replacement_text + text[end:]
     if not expected:
         # 移除后不应留下裸空文档/纯注释文档：显式保留 `[]`，让 safe_load 得到空列表。
         if new_text and not new_text.endswith("\n"):
@@ -1151,14 +1244,6 @@ def _dsh_remove_text(
             new_text += "\n"
         new_text += "[]\n"
     return new_text, expected
-
-
-def _dsh_connector_indices(items: Sequence[Any]) -> list[int]:
-    return [
-        index
-        for index, row in enumerate(items)
-        if isinstance(row, Mapping) and row.get("id") == DSH_CONNECTOR_ID
-    ]
 
 
 def _install_dsh_config(
@@ -1170,7 +1255,8 @@ def _install_dsh_config(
 ) -> FileOp:
     original = _read_existing_bytes(path)
     if original is None:
-        new_text = _validated_dsh_text(path, _render_dsh_items([item]), [item])
+        wrapper = _dsh_connector_wrapper(item)
+        new_text = _validated_dsh_text(path, _render_dsh_items([wrapper]), [wrapper])
         return _commit_file(
             path,
             new_text.encode(TEXT_ENCODING),
@@ -1180,17 +1266,18 @@ def _install_dsh_config(
         )
     text = _decode_dsh_patch(path, original)
     loaded, root = _load_dsh_patch(path, text)
-    indices = _dsh_connector_indices(loaded)
-    if len(indices) > 1:
+    locations = _dsh_connector_locations(loaded)
+    if len(locations) > 1:
         raise _MCPError(f"{path} 中存在多个 id 为 {DSH_CONNECTOR_ID} 的条目；未修改文件")
-    if indices:
-        index = indices[0]
-        existing = _ensure_dsh_connector_row(path, loaded[index])
+    location = locations[0] if locations else None
+    if location is not None and location[0] == "insert":
+        _, top_index, inner_index = location
+        assert inner_index is not None
+        wrapper_doc = loaded[top_index]
+        existing = _ensure_dsh_connector_row(path, wrapper_doc["insert"][inner_index])
         if existing == item:
             return FileOp(path=path, action="unchanged", changed=False, existed=True)
-        new_text, expected = _dsh_upsert_text(path, text, root, loaded, index, item)
-    else:
-        new_text, expected = _dsh_upsert_text(path, text, root, loaded, None, item)
+    new_text, expected = _dsh_install_text(path, text, root, loaded, location, item)
     _validated_dsh_text(path, new_text, expected)
     new_bytes = new_text.encode(TEXT_ENCODING)
     if new_bytes == original:
@@ -1204,14 +1291,12 @@ def _uninstall_dsh_config(path: Path, *, dry_run: bool, backup: bool) -> FileOp:
         return FileOp(path=path, action="not-present", changed=False, existed=False)
     text = _decode_dsh_patch(path, original)
     loaded, root = _load_dsh_patch(path, text)
-    indices = _dsh_connector_indices(loaded)
-    if not indices:
+    locations = _dsh_connector_locations(loaded)
+    if not locations:
         return FileOp(path=path, action="not-present", changed=False, existed=True)
-    if len(indices) > 1:
+    if len(locations) > 1:
         raise _MCPError(f"{path} 中存在多个 id 为 {DSH_CONNECTOR_ID} 的条目；未修改文件")
-    index = indices[0]
-    _ensure_dsh_connector_row(path, loaded[index])
-    new_text, expected = _dsh_remove_text(path, text, root, loaded, index)
+    new_text, expected = _dsh_uninstall_text(path, text, root, loaded, locations[0])
     _validated_dsh_text(path, new_text, expected)
     new_bytes = new_text.encode(TEXT_ENCODING)
     return _commit_file(path, new_bytes, original, dry_run=dry_run, backup=backup)

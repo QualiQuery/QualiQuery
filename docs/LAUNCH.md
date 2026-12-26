@@ -13,7 +13,7 @@
 | Topics | `china` `compliance` `licenses` `mcp` `llm-tools` `fastapi` `vue3` `scraper` `government-data` | 至少 8 个；`mcp` 与 `llm-tools` 是现在最吃流量的词 |
 | Website | 项目文档站或 Releases 页 | 空的会显得没维护 |
 | Social preview | 用 `docs/screenshots/entity/real-03-result.png` 裁 1280×640 | 卡片图决定点开率 |
-| Releases | 挂 `QualiQuery_0.1.3_x64-setup.exe`（31.51 MiB / 33,036,746 B） | 小白入口，务必在 Release notes 里写 SHA256 `D29A2751…B52464` |
+| Releases | 挂 `QualiQuery_0.1.4_x64-setup.exe`（31.51 MiB / 33,041,276 B） | 小白入口，务必在 Release notes 里写 SHA256 `C5259D62…FBFE2` |
 | Discussions | 打开 | 把「能不能加 XX 省」引到讨论区，别让 issue 堆 |
 
 ---
@@ -40,9 +40,9 @@
 | --- | --- | --- |
 | 覆盖部门 / 口径 / 渠道行 | 9 / 21 / 22 | `docs/CAPABILITY.md`（脚本生成、CI 校验） |
 | 可用口径 / 渠道 | 20/21、21/22；全自动 20、实时 17 | 同上（软著因源站维护未接入） |
-| 安装包（v0.1.3） | 31.51 MiB（33,036,746 B），SHA256 `D29A2751…B52464` | `docs/PACKAGING.md` §11 |
-| 测试 | 428 passed | `pytest -q`，2026-12-26 |
-| 单次全查耗时 | 0.1.0 时记录：腾讯 ~19.5s / baidu.com ~15.3s | `docs/screenshots/entity/real-03-result.png`（v0.1.3 未重测） |
+| 安装包（v0.1.4） | 31.51 MiB（33,041,276 B），SHA256 `C5259D62…FBFE2` | `docs/PACKAGING.md` §11 |
+| 测试 | 437 passed | `pytest -q`，2026-12-26 |
+| 单次全查耗时 | 0.1.0 时记录：腾讯 ~19.5s / baidu.com ~15.3s | `docs/screenshots/entity/real-03-result.png`（v0.1.4 未重测） |
 | 索引型口径延迟 | ~15ms（复合索引后，0.1.0 时记录） | `docs/FIELD-COVERAGE.md` |
 
 ---
@@ -76,6 +76,6 @@
 - **软著查询**：中国版权保护中心公告查询整站维护中，登录版要「登记号 + 关键词」双填并挂腾讯防水墙；
   当前在能力矩阵里显示为未接入（`cnipa/software_copyright`）。
 - **三个浏览器口径**：药监 NMPA、海关、专利需要浏览器内核；Windows 安装包与 Docker 不内置，降级为「未取到」，源码 `pip install -e ".[browser]"` 才可用。
-- **自动更新**：v0.1.1 起可用（当前 0.1.3）；v0.1.0 需手动装一次新版。真实的「0.1.1 → 0.1.3」应用内自动升级尚未实测（见 `docs/UPDATE.md` §7）。
+- **自动更新**：v0.1.1 起可用（当前 0.1.4）；v0.1.0 需手动装一次新版。真实的「0.1.1 → 0.1.4」应用内自动升级尚未实测（见 `docs/UPDATE.md` §7）。
 - **干净 Windows 虚拟机验收**：安装 → 升级 → 卸载尚未执行，见 `docs/INSTALL-CHECKLIST.md`。
 - **Windows Authenticode 代码签名**：暂无；SmartScreen 可能提示。

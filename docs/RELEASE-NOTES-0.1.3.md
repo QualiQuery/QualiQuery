@@ -2,6 +2,8 @@
 
 > **桌面安装包内嵌 MCP server / CLI**：装好桌面版后，`qualiquery-server.exe` 本身就是完整的 QualiQuery MCP server，也能执行 `mcp-install`。同时 PyPI 0.1.3 与 MCP 官方 Registry 条目跟进。
 
+> **后续修正（0.1.4）**：0.1.3 的 DSH 连接器行写成了顶层直接 `- id:`，DSH Loader 会忽略；0.1.4 改为顶层 `- insert:` 包装并已在真实 DSH 中加载成功。请使用 0.1.4。
+
 发布日期：2026-12-26
 
 ## 升级与校验
@@ -64,7 +66,7 @@ Get-FileHash .\QualiQuery_0.1.3_x64-setup.exe -Algorithm SHA256
 
 ### 更新实测
 
-> 待补：本机真实 Windows 客户端 0.1.2/0.1.3 的更新器链路实测结果会在完成后写回本节。
+> 2026-12-26 实测（部分）：对已安装的 0.1.2 测试副本执行已发布的 0.1.3 安装包 `/S /UPDATE` → rc 0，文件真实更新为 0.1.3（server 30,734,883 B，desktop/uninstall 时间戳更新）。应用 UI 全链路未能验证：本机自动化工具会话/Explorer/计划任务启动任何 `qualiquery-desktop.exe` 均在 Tauri setup 报 `Failed to setup app: 拒绝访问 (os error 5)`，且未签名 exe 触发 Windows「无法验证发布者」；因此不能称为端到端通过。详见 0.1.4 Release notes / `docs/PACKAGING.md` §13。
 
 **仍未验证/未做**：
 

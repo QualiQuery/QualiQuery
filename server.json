@@ -1,6 +1,6 @@
 {
   "name": "qualiquery",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "国内资质证照查询聚合：一次输入，查遍工信部 ICP 备案、公安联网备案、网信办算法/生成式 AI/区块链备案、增值电信许可、食品与医疗器械、海关信用、文旅与广电许可、专利公布公告。数据来自各政府网站的公开发布内容，非官方接口。",
   "homepage": "https://github.com/QualiQuery/QualiQuery",
   "repository": { "type": "git", "url": "https://github.com/QualiQuery/QualiQuery.git" },

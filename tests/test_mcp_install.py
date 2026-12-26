@@ -936,6 +936,42 @@ DSH_STALE_PATCH = """# 用户顶部注释：必须保留
     args: [mcp]
 """
 
+DSH_SHARED_INSERT_PATCH = """# 顶部注释
+- id: mcp
+  name: '@deepseek-ai/dsh-mcp-manager'
+  config:
+    servers: {}
+# 共享 insert 之前
+- insert:
+    - id: mcp-server-other
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      config:
+        serverName: other
+        transport: stdio
+        command: other-mcp
+        args: [serve]
+    - id: mcp-server-qualiquery
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      config:
+        serverName: qualiquery
+        transport: stdio
+        command: stale-command
+        args: []
+        toolCallTimeoutMs: 1000
+    - id: mcp-server-third
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      config:
+        serverName: third
+        transport: stdio
+        command: third-mcp
+        args: []
+# 尾部注释
+- id: mcp-server-last
+  name: '@deepseek-ai/dsh-mcp-manager/server'
+  config:
+    serverName: last
+"""
+
 
 def _assert_dsh_connector_row(row, *, data_dir):
     assert list(row) == ["id", "name", "config"]
@@ -1021,7 +1057,9 @@ def test_dsh_install_writes_connector_row_to_profile_patch_and_skill(
 
     rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
     assert isinstance(rows, list) and len(rows) == 1
-    _assert_dsh_connector_row(rows[0], data_dir=data_dir)
+    assert rows[-1] == {"insert": [mcp_install.build_dsh_connector_item(data_dir)]}
+    assert set(rows[0]) == {"insert"}, "新行必须包在顶层 insert: 项中，不能是 direct override"
+    _assert_dsh_connector_row(rows[0]["insert"][0], data_dir=data_dir)
 
     canonical = mcp_install.canonical_skill_path().read_bytes()
     skill = home / ".agents" / "skills" / "qualiquery" / "SKILL.md"
@@ -1074,7 +1112,10 @@ def test_dsh_install_appends_row_preserving_other_rows_and_comments(
         assert block in text
     rows = yaml.safe_load(text)
     assert rows[:3] == original_rows
-    _assert_dsh_connector_row(rows[3], data_dir=tmp_path / "data")
+    assert rows[-1] == {
+        "insert": [mcp_install.build_dsh_connector_item(tmp_path / "data")]
+    }
+    _assert_dsh_connector_row(rows[3]["insert"][0], data_dir=tmp_path / "data")
 
     # 重复安装：语义相同 → unchanged，不重写也不产生新备份
     _backup(patch_path).unlink()
@@ -1096,7 +1137,7 @@ def test_dsh_install_appends_row_preserving_other_rows_and_comments(
     assert not _backup(patch_path).exists()
 
 
-def test_dsh_install_replaces_existing_row_when_data_or_launcher_changes(
+def test_dsh_install_migrates_legacy_direct_row_and_updates_on_change(
     tmp_path, monkeypatch, no_console_script
 ):
     home = tmp_path / "home"
@@ -1104,7 +1145,7 @@ def test_dsh_install_replaces_existing_row_when_data_or_launcher_changes(
     patch_path.parent.mkdir(parents=True)
     patch_path.write_bytes(DSH_STALE_PATCH.encode("utf-8"))
     original_rows = yaml.safe_load(DSH_STALE_PATCH)
-    original_ids = [row["id"] for row in original_rows]
+    assert original_rows[2]["id"] == "mcp-server-qualiquery"
     data_a = tmp_path / "data-a"
     data_b = tmp_path / "data-b"
 
@@ -1115,10 +1156,11 @@ def test_dsh_install_replaces_existing_row_when_data_or_launcher_changes(
     assert first["backup_path"] == str(_backup(patch_path))
     assert _backup(patch_path).read_bytes() == DSH_STALE_PATCH.encode("utf-8")
     rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
-    assert [row["id"] for row in rows] == original_ids
+    assert len(rows) == len(original_rows)
     for index in (0, 1, 3):
         assert rows[index] == original_rows[index]
-    _assert_dsh_connector_row(rows[2], data_dir=data_a)
+    assert rows[2] == {"insert": [mcp_install.build_dsh_connector_item(data_a)]}
+    _assert_dsh_connector_row(rows[2]["insert"][0], data_dir=data_a)
     text = patch_path.read_text(encoding="utf-8")
     assert text.startswith("# 用户顶部注释：必须保留\n")
     assert "# 注释 A：属于 mcp-server-other" in text
@@ -1149,10 +1191,11 @@ def test_dsh_install_replaces_existing_row_when_data_or_launcher_changes(
     assert _backup(patch_path).read_bytes() == first_bytes
     rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
     assert len(rows) == len(original_rows)
-    assert [row["id"] for row in rows] == original_ids
     for index in (0, 1, 3):
         assert rows[index] == original_rows[index]
-    _assert_dsh_connector_row(rows[2], data_dir=data_b)
+    assert set(rows[2]) == {"insert"} and len(rows[2]["insert"]) == 1
+    assert rows[2] == {"insert": [mcp_install.build_dsh_connector_item(data_b)]}
+    _assert_dsh_connector_row(rows[2]["insert"][0], data_dir=data_b)
     text = patch_path.read_text(encoding="utf-8")
     assert text.startswith("# 用户顶部注释：必须保留\n")
     assert "# 注释 B：在 qualiquery 行之前" in text
@@ -1170,10 +1213,12 @@ def test_dsh_install_replaces_existing_row_when_data_or_launcher_changes(
     assert replaced["backup_path"] == str(_backup(patch_path))
     assert _backup(patch_path).read_bytes() == before_launcher
     rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
-    assert [row["id"] for row in rows] == original_ids
-    _assert_dsh_connector_row(rows[2], data_dir=data_b)
-    assert rows[2]["config"]["command"] == str(script)
-    assert rows[2]["config"]["args"] == ["mcp"]
+    assert len(rows) == len(original_rows)
+    for index in (0, 1, 3):
+        assert rows[index] == original_rows[index]
+    _assert_dsh_connector_row(rows[2]["insert"][0], data_dir=data_b)
+    assert rows[2]["insert"][0]["config"]["command"] == str(script)
+    assert rows[2]["insert"][0]["config"]["args"] == ["mcp"]
 
     _backup(patch_path).unlink()
     final_bytes = patch_path.read_bytes()
@@ -1228,7 +1273,8 @@ def test_dsh_install_handles_empty_list_or_comment_only_patch(tmp_path, no_conso
     assert "# 结尾注释" in text
     rows = yaml.safe_load(text)
     assert len(rows) == 1
-    _assert_dsh_connector_row(rows[0], data_dir=tmp_path / "data")
+    assert rows[-1] == {"insert": [mcp_install.build_dsh_connector_item(tmp_path / "data")]}
+    _assert_dsh_connector_row(rows[0]["insert"][0], data_dir=tmp_path / "data")
 
     empty_home = tmp_path / "empty-home"
     empty_patch = _dsh_patch_path(empty_home)
@@ -1240,7 +1286,8 @@ def test_dsh_install_handles_empty_list_or_comment_only_patch(tmp_path, no_conso
     assert result["mcp"]["action"] == "updated"
     rows = yaml.safe_load(empty_patch.read_text(encoding="utf-8"))
     assert len(rows) == 1
-    _assert_dsh_connector_row(rows[0], data_dir=tmp_path / "data")
+    assert rows[-1] == {"insert": [mcp_install.build_dsh_connector_item(tmp_path / "data")]}
+    _assert_dsh_connector_row(rows[0]["insert"][0], data_dir=tmp_path / "data")
 
 
 def test_dsh_install_refuses_foreign_row_with_same_id(tmp_path, no_console_script):
@@ -1266,6 +1313,240 @@ def test_dsh_install_refuses_foreign_row_with_same_id(tmp_path, no_console_scrip
     assert not (home / ".agents").exists()
 
 
+def test_dsh_shared_insert_updates_only_inner_row_and_keeps_other_rows(
+    tmp_path, no_console_script
+):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    patch_path.write_bytes(DSH_SHARED_INSERT_PATCH.encode("utf-8"))
+    original_rows = yaml.safe_load(DSH_SHARED_INSERT_PATCH)
+    original_inner = original_rows[1]["insert"]
+    assert [row["id"] for row in original_inner] == [
+        "mcp-server-other",
+        "mcp-server-qualiquery",
+        "mcp-server-third",
+    ]
+    data_a = tmp_path / "data-a"
+    data_b = tmp_path / "data-b"
+
+    first = _install(["dsh"], tmp_path, data_dir=data_a)[0]
+    assert first["ok"] is True, first.get("error")
+    assert first["mcp"]["action"] == "updated"
+    assert first["backup_path"] == str(_backup(patch_path))
+    assert _backup(patch_path).read_bytes() == DSH_SHARED_INSERT_PATCH.encode("utf-8")
+    rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
+    assert len(rows) == 3, "共享 insert list 应原地更新，不得追加新的顶层 item"
+    assert rows[0] == original_rows[0]
+    assert rows[2] == original_rows[2]
+    assert set(rows[1]) == {"insert"}
+    inner = rows[1]["insert"]
+    assert len(inner) == 3, "共享 insert 里的其它 rows 不得丢失"
+    assert inner[0] == original_inner[0]
+    assert inner[2] == original_inner[2]
+    _assert_dsh_connector_row(inner[1], data_dir=data_a)
+    assert inner[1] == mcp_install.build_dsh_connector_item(data_a)
+    text = patch_path.read_text(encoding="utf-8")
+    for comment in ("# 顶部注释", "# 共享 insert 之前", "# 尾部注释"):
+        assert comment in text
+    assert "stale-command" not in text
+    assert "other-mcp" in text and "third-mcp" in text
+
+    # 同内容重复安装 → unchanged，不重写、不备份
+    first_bytes = patch_path.read_bytes()
+    _backup(patch_path).unlink()
+    again = _install(["dsh"], tmp_path, data_dir=data_a)[0]
+    assert again["ok"] is True
+    assert again["status"] == "unchanged"
+    assert again["mcp"]["action"] == "unchanged"
+    assert again["backup_path"] is None
+    assert patch_path.read_bytes() == first_bytes
+    assert not _backup(patch_path).exists()
+
+    # data_dir 变化 → 仅替换共享列表里的 inner row，其它 rows 保持语义不变
+    updated = _install(["dsh"], tmp_path, data_dir=data_b)[0]
+    assert updated["ok"] is True, updated.get("error")
+    assert updated["status"] == "updated"
+    assert updated["mcp"]["action"] == "updated"
+    assert updated["backup_path"] == str(_backup(patch_path))
+    assert _backup(patch_path).read_bytes() == first_bytes
+    rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
+    assert len(rows) == 3
+    assert rows[0] == original_rows[0]
+    assert rows[2] == original_rows[2]
+    inner = rows[1]["insert"]
+    assert len(inner) == 3
+    assert inner[0] == original_inner[0]
+    assert inner[2] == original_inner[2]
+    assert inner[1] == mcp_install.build_dsh_connector_item(data_b)
+    text = patch_path.read_text(encoding="utf-8")
+    for comment in ("# 顶部注释", "# 共享 insert 之前", "# 尾部注释"):
+        assert comment in text
+
+
+def test_dsh_uninstall_shared_insert_keeps_other_rows_and_wrapper(
+    tmp_path, no_console_script
+):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    patch_path.write_bytes(DSH_SHARED_INSERT_PATCH.encode("utf-8"))
+    original_rows = yaml.safe_load(DSH_SHARED_INSERT_PATCH)
+    original_inner = original_rows[1]["insert"]
+    data_dir = tmp_path / "data"
+
+    installed = _install(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert installed["ok"] is True, installed.get("error")
+    assert installed["mcp"]["action"] == "updated"
+    skill = home / ".agents" / "skills" / "qualiquery" / "SKILL.md"
+    assert skill.is_file()
+    pre_uninstall = patch_path.read_bytes()
+
+    result = _uninstall(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert result["ok"] is True, result.get("error")
+    assert result["status"] == "uninstalled"
+    assert result["mcp"]["action"] == "updated"
+    assert result["skill"]["action"] == "removed"
+    assert _backup(patch_path).read_bytes() == pre_uninstall
+    text = patch_path.read_text(encoding="utf-8")
+    rows = yaml.safe_load(text)
+    assert rows == [
+        original_rows[0],
+        {"insert": [original_inner[0], original_inner[2]]},
+        original_rows[2],
+    ]
+    assert [row["id"] for row in rows[1]["insert"]] == [
+        "mcp-server-other",
+        "mcp-server-third",
+    ]
+    assert "mcp-server-qualiquery" not in text
+    for comment in ("# 顶部注释", "# 共享 insert 之前", "# 尾部注释"):
+        assert comment in text
+    for needle in ("serverName: other", "command: other-mcp", "serverName: third", "command: third-mcp"):
+        assert needle in text
+    assert not skill.exists()
+
+    _backup(patch_path).unlink()
+    patch_bytes = patch_path.read_bytes()
+    again = _uninstall(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert again["ok"] is True
+    assert again["status"] == "not-installed"
+    assert again["mcp"]["action"] == "not-present"
+    assert patch_path.read_bytes() == patch_bytes
+    assert not _backup(patch_path).exists()
+
+
+def test_dsh_uninstall_removes_legacy_direct_row_and_preserves_other_rows(
+    tmp_path, no_console_script
+):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    legacy_text = (
+        "# 顶部注释\n"
+        "- id: mcp\n"
+        "  name: '@deepseek-ai/dsh-mcp-manager'\n"
+        "  config:\n"
+        "    servers: {}\n"
+        "# legacy 行之前\n"
+        "- id: mcp-server-qualiquery\n"
+        "  name: '@deepseek-ai/dsh-mcp-manager/server'\n"
+        "  config:\n"
+        "    serverName: qualiquery\n"
+        "    transport: stdio\n"
+        "    command: old-command\n"
+        "    args: []\n"
+        "# 尾部注释\n"
+        "- id: mcp-server-last\n"
+        "  name: '@deepseek-ai/dsh-mcp-manager/server'\n"
+        "  config:\n"
+        "    serverName: last\n"
+    )
+    patch_path.write_bytes(legacy_text.encode("utf-8"))
+    result = _uninstall(["dsh"], tmp_path, home=home)[0]
+    assert result["ok"] is True, result.get("error")
+    assert result["status"] == "uninstalled"
+    assert result["mcp"]["action"] == "updated"
+    assert _backup(patch_path).read_bytes() == legacy_text.encode("utf-8")
+    text = patch_path.read_text(encoding="utf-8")
+    rows = yaml.safe_load(text)
+    assert rows == [
+        {"id": "mcp", "name": "@deepseek-ai/dsh-mcp-manager", "config": {"servers": {}}},
+        {
+            "id": "mcp-server-last",
+            "name": "@deepseek-ai/dsh-mcp-manager/server",
+            "config": {"serverName": "last"},
+        },
+    ]
+    assert "mcp-server-qualiquery" not in text
+    assert "old-command" not in text
+    for comment in ("# 顶部注释", "# legacy 行之前", "# 尾部注释"):
+        assert comment in text
+
+    # 仅剩 legacy direct 行的文件：移除后写空列表
+    only_home = tmp_path / "only-home"
+    only_patch = _dsh_patch_path(only_home)
+    only_patch.parent.mkdir(parents=True)
+    only_legacy = (
+        "# 仅剩注释\n"
+        "- id: mcp-server-qualiquery\n"
+        "  name: '@deepseek-ai/dsh-mcp-manager/server'\n"
+        "  config:\n"
+        "    serverName: qualiquery\n"
+        "    transport: stdio\n"
+        "    command: old-command\n"
+        "    args: []\n"
+    )
+    only_patch.write_bytes(only_legacy.encode("utf-8"))
+    removed = _uninstall(["dsh"], tmp_path, home=only_home)[0]
+    assert removed["ok"] is True, removed.get("error")
+    assert removed["status"] == "uninstalled"
+    text = only_patch.read_text(encoding="utf-8")
+    assert "# 仅剩注释" in text
+    assert yaml.safe_load(text) == []
+
+
+@pytest.mark.parametrize(
+    "layout",
+    ["two-direct", "direct-and-insert", "two-in-one-insert", "two-insert-items"],
+)
+def test_dsh_rejects_multiple_connector_rows(tmp_path, no_console_script, layout):
+    home = tmp_path / "home"
+    patch_path = _dsh_patch_path(home)
+    patch_path.parent.mkdir(parents=True)
+    data_dir = tmp_path / "data"
+    item = mcp_install.build_dsh_connector_item(data_dir)
+    direct = {
+        "id": "mcp-server-qualiquery",
+        "name": "@deepseek-ai/dsh-mcp-manager/server",
+        "config": {"serverName": "qualiquery", "transport": "stdio"},
+    }
+    rows_by_layout = {
+        "two-direct": [direct, direct],
+        "direct-and-insert": [direct, {"insert": [item]}],
+        "two-in-one-insert": [{"insert": [item, item]}],
+        "two-insert-items": [{"insert": [item]}, {"insert": [item]}],
+    }
+    text = yaml.safe_dump(rows_by_layout[layout], sort_keys=False)
+    patch_path.write_bytes(text.encode("utf-8"))
+    original = patch_path.read_bytes()
+
+    installed = _install(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert installed["ok"] is False
+    assert installed["status"] == "error"
+    assert "多个" in installed["error"]
+    assert patch_path.read_bytes() == original
+    assert not _backup(patch_path).exists()
+    assert not (home / ".agents").exists()
+
+    removed = _uninstall(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
+    assert removed["ok"] is False
+    assert removed["status"] == "error"
+    assert "多个" in removed["error"]
+    assert patch_path.read_bytes() == original
+    assert not _backup(patch_path).exists()
+
+
 def test_dsh_scope_user_and_project_skill_paths_and_no_skill(tmp_path, no_console_script):
     home = tmp_path / "home"
     project = tmp_path / "project"
@@ -1288,7 +1569,8 @@ def test_dsh_scope_user_and_project_skill_paths_and_no_skill(tmp_path, no_consol
     assert project_result["config_path"] == str(patch_path), "project scope 也写 profile patch"
     assert patch_path.is_file()
     _assert_dsh_connector_row(
-        yaml.safe_load(patch_path.read_text(encoding="utf-8"))[0], data_dir=data_dir
+        yaml.safe_load(patch_path.read_text(encoding="utf-8"))[0]["insert"][0],
+        data_dir=data_dir,
     )
     canonical = mcp_install.canonical_skill_path().read_bytes()
     project_skill = project / ".agents" / "skills" / "qualiquery" / "SKILL.md"
@@ -1393,7 +1675,8 @@ def test_dsh_patch_path_env_precedence_and_install_uses_env(tmp_path, no_console
     assert not (dsh_home / "profiles").exists()
     assert not _dsh_patch_path(home).exists()
     _assert_dsh_connector_row(
-        yaml.safe_load(patch_path.read_text(encoding="utf-8"))[0], data_dir=data_dir
+        yaml.safe_load(patch_path.read_text(encoding="utf-8"))[0]["insert"][0],
+        data_dir=data_dir,
     )
 
     # install 用 DSH_HOME + DSH_PROFILE；Skill 仍按 scope 放 home
@@ -1640,6 +1923,23 @@ def test_uninstall_codex_toml_preserves_other_content(tmp_path, no_console_scrip
             "  name: '@deepseek-ai/dsh-mcp-manager/server'\n"
             "  config: not-a-mapping\n",
         ),
+        (
+            "insert-foreign-module",
+            "- insert:\n"
+            "    - id: mcp-server-other\n"
+            "      name: '@deepseek-ai/dsh-mcp-manager/server'\n"
+            "      config: {serverName: other}\n"
+            "    - id: mcp-server-qualiquery\n"
+            "      name: '@deepseek-ai/dsh-someone-else/server'\n"
+            "      config: {}\n",
+        ),
+        (
+            "insert-unexpected-config-structure",
+            "- insert:\n"
+            "    - id: mcp-server-qualiquery\n"
+            "      name: '@deepseek-ai/dsh-mcp-manager/server'\n"
+            "      config: not-a-mapping\n",
+        ),
     ],
 )
 def test_dsh_uninstall_refuses_broken_or_foreign_patch(
@@ -1786,9 +2086,9 @@ def test_dsh_uninstall_on_fresh_install_writes_empty_list_and_is_idempotent(
     text = patch_path.read_text(encoding="utf-8")
     assert yaml.safe_load(text) == []
     assert text.strip() == "[]"
-    assert _backup(patch_path).read_text(encoding="utf-8").startswith(
-        "- id: mcp-server-qualiquery"
-    )
+    backup_text = _backup(patch_path).read_text(encoding="utf-8")
+    assert backup_text.startswith("- insert:\n")
+    assert "- id: mcp-server-qualiquery" in backup_text
 
     again = _uninstall(["dsh"], tmp_path, home=home, data_dir=data_dir)[0]
     assert again["ok"] is True
@@ -2187,8 +2487,8 @@ def test_main_from_args_all_project_scope_skips_user_only_clients(
     patch_path = _dsh_patch_path(home)
     assert patch_path.is_file()
     rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
-    assert [row["id"] for row in rows] == ["mcp-server-qualiquery"]
-    _assert_dsh_connector_row(rows[0], data_dir=data_dir)
+    assert rows[-1] == {"insert": [mcp_install.build_dsh_connector_item(data_dir)]}
+    _assert_dsh_connector_row(rows[-1]["insert"][0], data_dir=data_dir)
     assert not (home / ".dsh" / "package.json").exists()
     assert not (home / "AppData" / "Local" / "QualiQuery" / "dsh-bundle").exists()
     assert (
@@ -2343,9 +2643,9 @@ def test_main_from_args_dsh_connector_json_and_human_report(
     assert result["connector_id"] == "mcp-server-qualiquery"
     assert "bundle_dir" not in result and "bundle_files" not in result
     assert "bundle" not in result["next_step"] and "bundle" not in result["note"]
-    _assert_dsh_connector_row(
-        yaml.safe_load(patch_path.read_text(encoding="utf-8"))[0], data_dir=data_dir
-    )
+    loaded = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
+    assert loaded[-1] == {"insert": [mcp_install.build_dsh_connector_item(data_dir)]}
+    _assert_dsh_connector_row(loaded[-1]["insert"][0], data_dir=data_dir)
     assert not (tmp_path / "dsh-bundle").exists()
     assert not (home / "AppData" / "Local" / "QualiQuery" / "dsh-bundle").exists()
     assert not (home / ".dsh" / "package.json").exists()

@@ -1,19 +1,19 @@
 # 安装包体积账本与打包说明（PACKAGING）
 
 > 目标：把 Windows 一键安装包从 **44.6 MiB 压到 ≤30 MB**，且功能与测试不回退。
-> **当前 v0.1.3**：安装包 = **33,036,746 字节（31.51 MiB）**，`pytest -q` = **428 passed**（2026-12-26 实测）。
-> 原 ≤30 MB 目标在 0.1.0–0.1.2 达成；**0.1.3 为让桌面安装包内嵌 MCP server/CLI，sidecar 增加约 5.7 MB，体积回到 31.51 MiB，未达到 ≤30 MB**（仍比最初 44.6 MiB 小约 29%）。打包后 sidecar 冒烟见 §12。
+> **当前 v0.1.4**：安装包 = **33,041,276 字节（31.51 MiB）**，`pytest -q` = **437 passed**（2026-12-26 实测）。
+> 原 ≤30 MB 目标在 0.1.0–0.1.2 达成；**0.1.3 起为让桌面安装包内嵌 MCP server/CLI，sidecar 增加约 5.7 MB，体积回到 31.51 MiB，未达到 ≤30 MB**（仍比最初 44.6 MiB 小约 29%）。0.1.4 是 DSH 连接器 `insert:` 包装修复，体积仅 +4.5 KB。打包后 sidecar 冒烟见 §12/§13。
 >
-> **口径**：§1–§11 记录 v0.1.0 / v0.1.1 / v0.1.2 的历史账本（0.1.0 26,814,417 B / 25.57 MiB；
-> 0.1.1 27,378,268 B / 26.11 MiB；0.1.2 27,427,269 B / 26.16 MiB），保留下来用于说明体积来源与排除依据。
-> **当前 v0.1.3 的数据以本页顶部和 §12 为准**。
+> **口径**：§1–§12 记录 v0.1.0 / v0.1.1 / v0.1.2 / v0.1.3 的历史账本（0.1.0 26,814,417 B / 25.57 MiB；
+> 0.1.1 27,378,268 B / 26.11 MiB；0.1.2 27,427,269 B / 26.16 MiB；0.1.3 33,036,746 B / 31.51 MiB），保留下来用于说明体积来源与排除依据。
+> **当前 v0.1.4 的数据以本页顶部和 §13 为准**。
 
-## v0.1.3 当前产物（2026-12-26 21:39 实测）
+## v0.1.4 当前产物（2026-12-26 22:39 实测）
 
 ```
-apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.3_x64-setup.exe
-  33,036,746 B  /  31.51 MiB   （2026-12-26 21:39 +08）
-  SHA256  D29A27516039384100015067EF1ED24D7606B15CDCC0A9EE5966DE2BA5B52464
+apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.4_x64-setup.exe
+  33,041,276 B  /  31.51 MiB   （2026-12-26 22:39 +08）
+  SHA256  C5259D628657B4E70B4B09EA01F96040D28434F37BCA78811D7F811C4F9FBFE2
   SHA256SUMS.txt 与安装包、updater 清单三方一致
 ```
 
@@ -511,6 +511,26 @@ Get-FileHash .\QualiQuery_0.1.0_x64-setup.exe -Algorithm SHA256   # 对照上面
 - **测试**：`pytest -q` = 428 passed；Ruff All checks passed；能力矩阵逐字节一致；`desktop_server` 分支/启动器改动由冻结产物手工验收（未新增单元测试，测试数不改）。
 - **MCP Registry**：`publish-mcp-registry.yml` workflow 51957397831 success；`mcp-publisher` 报告 `Successfully published`；Registry API `status=active / isLatest=true`。
 - **仍待做**：真实 Windows 客户端 0.1.2 → 0.1.3 的应用内自动更新实测；干净 VM 安装/卸载；DSH 连接器行在本机 DSH 重启后的加载诊断（见发行前验收记录）。
+
+## 13. v0.1.4：DSH 连接器 `insert:` 包装修复（2026-12-26）
+
+- 版本号 0.1.3 → **0.1.4**。
+- **真 bug**：0.1.3 的 `mcp-install --client dsh` 把连接器行作为**顶层普通 `- id: mcp-server-qualiquery`** 追加到 `cordis.patch.yml`。DSH Loader 把直接顶层项当作对已有 row 的 override；不存在的 row 被忽略。重启后 `plugin_manager list_plugins`（总 280 项）与 `Config.listConfigs` 都找不到 `mcp-server-qualiquery`；`mcpManager` 服务虽 active，但没有 qualiquery 子进程/工具。
+- **修复**（对照 DSH 0.3.0-rc.5 `ConfigEditor.insert` 源码）：新 row 必须写成顶层 `insert:` patch 项：
+  ```yaml
+  - insert:
+    - id: mcp-server-qualiquery
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      config: { serverName: qualiquery, transport: stdio, ... }
+  ```
+  - 新安装/追加写入独立 `insert:` 项；更新只改该 inner row（或重排该顶层 insert item），保留共享 insert 列表里的其它 rows 及其它顶层块/注释；legacy direct 顶层行在下次安装时迁移为 insert；卸载支持两种位置并只移除我们的行；多处匹配报错不写。
+  - 迁移真实 profile 后，**DSH 配置 watcher 热加载**（无需重启）：`Config.listConfigs(name="@deepseek-ai/dsh-mcp-manager/server")` → `id: include:mcp-server-qualiquery`、`patchId: mcp-server-qualiquery`、`status: schema`；DSH 后续系统提醒中实际出现 MCP server `qualiquery`（5 个 `quali_*` 工具）与官方工具说明。这验证了 DSH 连接器方案可行。
+  - 测试：`tests/test_mcp_install.py` **86 项**（新增共享 insert 更新/卸载、legacy 迁移/卸载、多处匹配拒绝等），全量 **437 passed**；Ruff 全绿。
+- **重建**：sidecar `30,738,464 B`（0.1.3 30,734,883，+3,581 B）；NSIS `QualiQuery_0.1.4_x64-setup.exe` = **33,041,276 B / 31.51 MiB**（+4,530 B），SHA256 `C5259D628657B4E70B4B09EA01F96040D28434F37BCA78811D7F811C4F9FBFE2`，22:39 产出；`.exe.sig` 440 B，独立验签三通过（`FILE_SIGNATURE_OK` / `TRUSTED_COMMENT_SIGNATURE_OK` / `TAMPER_REJECTED_OK`）；updater 三清单 `--version 0.1.4 --pub-date 2026-12-26T14:45:00Z`。
+- **sidecar 冒烟**：`version=0.1.4`；HTTP `/api/health` → `version=0.1.4, sources=12`，`/api/config` 冒烟通过。版本完整性。
+- **PyPI 0.1.4**：wheel 241,497 B / sdist 283,042 B，上传 exit 0。
+- **真实更新实测（部分）**：将已发布的 0.1.2 NSIS 安装到测试目录 `E:\QualiQuery\.tmp\real-update-test`（该环境 DSH 工具子进程无法写默认 C: 用户目录；安装用 `\D=E:\...` 并写入 HKCU Uninstall 记录模拟已安装），执行已发布的 0.1.3 安装包 `QualiQuery_0.1.3_x64-setup.exe /S /UPDATE`：返回 0；`qualiquery-server.exe` 由 25,001,343 B 更新为 30,734,883 B，`qualiquery-desktop.exe` 时间戳变为 0.1.3 构建时间，`uninstall.exe` 更新；即 **NSIS 替换阶段真实成功**。未完成：应用 UI 的「检查→下载→验签→安装→自动重启」全链路（本机在自动化工具会话/Explorer/计划任务下启动任何 QualiQuery 桌面 exe（含 0.1.0 备份、0.1.3 目标构建）均 Tauri setup `Failed to setup app: 拒绝访问 (os error 5)`；SmartScreen 弹「无法验证发布者」；无 Authenticode 证书）。因此不能宣称 0.1.4 的端到端自动更新已由客户端 UI 验证。
+- 文档修正：`docs/MCP.md` 的 DSH YAML 示例改为 `insert:` 包装并注明直接顶层行会被忽略；`release-readiness.md`/Release notes 记录上述结果与未完成项。
 
 > ⚠️ **不要承诺「重新构建能得到同一个 SHA256」。** 实测同一棵树连续两次 PyInstaller
 > onefile 出包，字节就不同（24,952,278 / 24,953,180；加 `PYTHONHASHSEED=0` 后尺寸稳定在
