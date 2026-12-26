@@ -1,6 +1,6 @@
 # 自动更新（UPDATE）
 
-> 适用版本：**桌面客户端 v0.1.1 起（Windows NSIS 安装包）；当前 0.1.2**。源码 / Docker 部署不走这条通道。
+> 适用版本：**桌面客户端 v0.1.1 起（Windows NSIS 安装包）；当前 0.1.3**。源码 / Docker 部署不走这条通道。
 > 本文记录机制、配置、更新源的实测结果、发布流程与签名密钥的保管方式。
 
 ## 1. 用户看到什么
@@ -18,8 +18,8 @@
   通过后才允许点「立即安装」。Windows 上由 NSIS 安装器接管：应用退出，安装完成后自动拉起新版本。
 - **用户数据不动**：配置、数据库、证据都在 `%APPDATA%\io.qualiquery.desktop`；安装器只覆盖程序目录。
 
-> ⚠️ **v0.1.0 没有更新器**：0.1.0 用户需要手动安装一次 v0.1.1 或更高（当前 v0.1.2）；v0.1.1 起才能自动升级。
-> v0.1.2 已发布新的清单与安装包；真实「旧版 → 新版」的应用内自动升级仍需在 Windows 客户端上实测（0.1.1→0.1.2）。
+> ⚠️ **v0.1.0 没有更新器**：0.1.0 用户需要手动安装一次 v0.1.1 或更高（当前 v0.1.3）；v0.1.1 起才能自动升级。
+> v0.1.3 已发布新的清单与安装包；真实「旧版 → 新版」的应用内自动升级仍需在 Windows 客户端上实测（0.1.1→0.1.3）。
 
 ## 2. 配置：`update` 分组
 
@@ -54,7 +54,7 @@ update:
 3. `gh-proxy.com` → `https://gh-proxy.com/https://github.com/QualiQuery/QualiQuery/releases/latest/download/latest-gh-proxy-com.json`
 
 每个镜像有**专属清单**：清单里的安装包 URL 也带有同前缀
-（`https://ghproxy.net/https://github.com/.../QualiQuery_0.1.2_x64-setup.exe`）。
+（`https://ghproxy.net/https://github.com/.../QualiQuery_0.1.3_x64-setup.exe`）。
 这样「检查」和「下载」走同一个源；某个镜像只代理附件不代理清单（或反之）时不会半路卡住。
 下载失败会在同一个 `auto` 顺序里换下一个源；每个候选都用同一把公钥验签，**换源不会降低校验要求**。
 
@@ -81,13 +81,13 @@ Tauri v2 static manifest 格式：
 
 ```json
 {
-  "version": "0.1.2",
-  "notes": "…与 docs/RELEASE-NOTES-0.1.2.md 相同…",
-  "pub_date": "2026-12-26T13:00:00Z",
+  "version": "0.1.3",
+  "notes": "…与 docs/RELEASE-NOTES-0.1.3.md 相同…",
+  "pub_date": "2026-12-26T13:50:00Z",
   "platforms": {
     "windows-x86_64-nsis": {
-      "signature": "<QualiQuery_0.1.2_x64-setup.exe.sig 的内容>",
-      "url": "https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.2/QualiQuery_0.1.2_x64-setup.exe",
+      "signature": "<QualiQuery_0.1.3_x64-setup.exe.sig 的内容>",
+      "url": "https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.3/QualiQuery_0.1.3_x64-setup.exe",
       "sha256": "…（附加审计字段，供人工核对）"
     },
     "windows-x86_64": { "…同上…": "…" }
@@ -108,7 +108,7 @@ Tauri v2 static manifest 格式：
 .\scripts\desktop-build.ps1 -Bundles nsis
 # 生成 dist/update/latest.json、latest-ghproxy-net.json、latest-gh-proxy-com.json
 $py = 'E:\ProgramData\Miniconda3\envs\qualiquery\python.exe'
-& $py scripts\make-latest-json.py --version 0.1.2 --notes-file docs\RELEASE-NOTES-0.1.2.md
+& $py scripts\make-latest-json.py --version 0.1.3 --notes-file docs\RELEASE-NOTES-0.1.3.md
 ```
 
 - 脚本校验安装包与 `<exe>.sig` 存在；若安装包旁或仓库根有 `SHA256SUMS.txt` 且含该文件名，核对 SHA256，不一致返回 3；
@@ -127,21 +127,21 @@ $py = 'E:\ProgramData\Miniconda3\envs\qualiquery\python.exe'
 - **GitHub Actions（`desktop-release`）**：把私钥内容配到仓库 Secrets 名 `TAURI_SIGNING_PRIVATE_KEY`，
   workflow 在 build 步骤 `env:` 中传入即可；不要把私钥写进 workflow 文件。
 - **只要私钥泄漏或丢失**：泄漏 = 立刻停用此公钥（新版本换公钥，老版本无法自动迁到新密钥，需公告让用户手动装一次）；
-  丢失 = 已装 v0.1.2 的用户再也无法验证新包，只能手动下载安装。请离线备份私钥。
+  丢失 = 已装 v0.1.3 的用户再也无法验证新包，只能手动下载安装。请离线备份私钥。
 - 公钥不可变：换 key 后旧客户端不能自动升级到用新 key 签的包。密钥轮换是 breaking change，要慎重。
 
-## 6. 发布步骤（v0.1.1 首次带更新器，v0.1.2 同流程）
+## 6. 发布步骤（v0.1.1 首次带更新器，v0.1.3 同流程）
 
-1. 在发布仓 `E:\QualiQuery-release`（不是开发仓）提交本次代码，打 tag `v0.1.2`，推 main + tag；
+1. 在发布仓 `E:\QualiQuery-release`（不是开发仓）提交本次代码，打 tag `v0.1.3`，推 main + tag；
 2. 在开发仓（或干净 checkout）用上面的 env 执行 `scripts\desktop-build.ps1 -Bundles nsis`，产物：
-   `apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.2_x64-setup.exe` 及同名 `.sig`；
+   `apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.3_x64-setup.exe` 及同名 `.sig`；
 3. 更新 `SHA256SUMS.txt`（安装包 SHA256），执行 `scripts/make-latest-json.py`；
-4. GitHub Release `v0.1.2` 上传：`QualiQuery_0.1.2_x64-setup.exe`、`.exe.sig`、
+4. GitHub Release `v0.1.3` 上传：`QualiQuery_0.1.3_x64-setup.exe`、`.exe.sig`、
    `latest.json`、`latest-ghproxy-net.json`、`latest-gh-proxy-com.json`、`SHA256SUMS.txt`；
 5. 确认 Release 是 `latest`（非 draft / prerelease），再验证 `releases/latest/download/latest.json` 可访问；
 6. **不要覆盖 / 删除旧版本（v0.1.0 / v0.1.1）的资产**，每个版本另发新 Release。
 
-> 注意：`latest.json` 里的 `url` 指向 `releases/download/v0.1.2/...` 固定版本 URL；
+> 注意：`latest.json` 里的 `url` 指向 `releases/download/v0.1.3/...` 固定版本 URL；
 > 后续版本需要在新 Release 里放新的 `latest*.json`（`releases/latest` 会随最新 Release 自动指向它）。
 
 ## 7. 已验证 / 未验证
@@ -150,10 +150,10 @@ $py = 'E:\ProgramData\Miniconda3\envs\qualiquery\python.exe'
 - ✅ `make-latest-json.py`：清单格式、镜像前缀、SHA256 不一致拒绝、缺 `.sig` 拒绝（`tests/test_update_config.py`，12 项）；
 - ✅ 全量测试 **428 passed**（2026-12-26 重跑）、`ruff` 全绿、前端 `vue-tsc --noEmit && vite build` 通过；
 - ✅ Rust release 编译通过：桌面壳接入 `tauri-plugin-updater 2.14.1` + `tauri-plugin-process 2.4.0`；
-- ✅ v0.1.2 NSIS 安装包出包：27,427,269 B / 26.16 MiB，SHA256
-  `8345F936537C13155F42BCE24363EA19BE27887117DC7C5B4A64195D8AAA508F`；产出 `.exe.sig` 与三份清单；
+- ✅ v0.1.3 NSIS 安装包出包：33,036,746 B / 31.51 MiB，SHA256
+  `D29A27516039384100015067EF1ED24D7606B15CDCC0A9EE5966DE2BA5B52464`；产出 `.exe.sig` 与三份清单；
 - ✅ `.exe.sig` 用 `tauri.conf.json` 的公钥独立验签通过，trusted comment 验签通过，改动 1 字节即验签失败；
-- ✅ 打包后 sidecar 冒烟：`/api/health` 返回 `version=0.1.2, sources=12`，`/api/config` 的 `update` 分组可读写、非法值被拒；
+- ✅ 打包后 sidecar 冒烟：`/api/health` 返回 `version=0.1.3, sources=12`，`/api/config` 的 `update` 分组可读写、非法值被拒；
 - ⚠️ **未验证**：真正从旧版到新版的自动升级（需要下一版）——本机没有干净 Windows VM，也不应对用户机器做未经确认的安装；
   `tauri-plugin-updater` 的完整 NSIS `/UPDATE` 流程（退出 → 替换 → 自动重启）待下一版发布时实测。
   已针对该流程做了两处防护：调用 `update.install()` 前应用会退出（`on_before_exit` 钩子先停 sidecar 避免锁文件）；

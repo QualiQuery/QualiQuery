@@ -1,6 +1,6 @@
 # QualiQuery 设计文档
 
-> 状态：**v0.1.2 已实现**（9 部门 / 21 个口径 / 22 个渠道行，20/21 口径可用；12 个适配器；428 passed）
+> 状态：**v0.1.3 已实现**（9 部门 / 21 个口径 / 22 个渠道行，20/21 口径可用；12 个适配器；428 passed）
 > 最后更新：2026-12-23
 > 适用读者：本人（后续开发）、适配器贡献者、想复用本层设计的同类项目
 
@@ -12,7 +12,7 @@
 | --- | --- | --- | --- | --- |
 | D1 | 前端框架 | **Vue 3 + Vite + TypeScript + NaiveUI + Pinia** | 核心视图是多源对比表格、证照详情描述列表、状态标签，NaiveUI 的 `n-data-table` / `n-descriptions` / `n-tag` 直接对上；中文文档完整 | 中（后端 API 不变即可换） |
 | D2 | 交付形态 | **Web-first**：单个 uvicorn 进程同时托管 API 与前端静态产物 | 一条 `docker run` 即可用；贡献者不必装 Rust；长任务 + 定时监测本身就是服务端形态 | 高（壳是外层） |
-| D3 | 桌面壳 | **已实现**：Tauri 壳 + PyInstaller 打的 sidecar（v0.1.2 安装包 26.16 MiB，含自动更新）；不内嵌浏览器内核 | 早期担心 PyInstaller 带 Playwright/onnxruntime 会爆炸；实际移除 numpy、按需排除后 sidecar 约 24.95 MB，见 `docs/PACKAGING.md` | 高 |
+| D3 | 桌面壳 | **已实现**：Tauri 壳 + PyInstaller 打的 sidecar（v0.1.3 安装包 31.51 MiB，含自动更新）；不内嵌浏览器内核 | 早期担心 PyInstaller 带 Playwright/onnxruntime 会爆炸；实际移除 numpy、按需排除后 sidecar 约 30.7 MB（0.1.3 内嵌 MCP 后），见 `docs/PACKAGING.md` | 高 |
 | D4 | 依赖重量 | **轻量优先**：核心依赖只到 `curl_cffi` + `numpy` + `Pillow`；Playwright 为 **optional extra** | 参考项目 ICP_Query 全程无 Playwright，纯 aiohttp + 图像算法就解开了缺口滑块。浏览器只在 JS 挑战/行为验证时按需加载 | 高 |
 | D5 | 存储 | **SQLite + SQLAlchemy 2.0 (async, aiosqlite)**，单文件库；预留 PostgreSQL DSN | 个人使用无需外部服务；单文件便于备份与取证归档 | 中 |
 | D6 | 任务队列 | **DB 表即队列 + 进程内 asyncio worker pool**，不引 Redis/Celery | 与 D5 一致；项目量级（单人、几十任务）远达不到 Celery 的门槛 | 中 |

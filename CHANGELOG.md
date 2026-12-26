@@ -2,6 +2,25 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义参考 SemVer。
 
+## [0.1.3] — 2026-12-26
+
+**桌面安装包内嵌 MCP server / CLI；PyPI 0.1.3；MCP 官方 Registry 工作流。**
+`pytest -q` **428 passed**。
+
+### 新增
+
+- **桌面安装包内嵌 MCP**：`qualiquery-server.exe` 在 Tauri `--host/--port` 启动时仍是 FastAPI sidecar；首参是子命令时转 `qualiquery.main.main`，支持 `mcp` / `mcp-http` / `mcp-install` / `version` / `sources`。冻结环境 `mcp-install` 写 `command=<sidecar exe>, args=["mcp"]`。
+- 构建 venv 安装 `mcp>=2,<3` 后重打 PyInstaller sidecar：**30,734,883 B**（+5,733,540 B）；冻结 sidecar 实测 MCP stdio `initialize` + `tools/list` 5 个只读工具，serverInfo.version=0.1.3。
+- **NSIS 安装包 0.1.3 重建**：**33,036,746 B / 31.51 MiB**，SHA256 `D29A27516039384100015067EF1ED24D7606B15CDCC0A9EE5966DE2BA5B52464`；签名独立验证三通过；updater 三清单 `--version 0.1.3`（URL 指向 v0.1.3）；`SHA256SUMS.txt` 更新。安装包因内嵌 MCP 超出 ≤30 MB 体积目标（31.51 MiB）。
+- **PyPI `qualiquery==0.1.3`**（wheel 240,677 B / sdist 280,455 B）已上传。
+- **MCP 官方 Registry**：`integrations/mcp-registry/server.json` 升到 0.1.3；新增 `.github/workflows/publish-mcp-registry.yml`（mcp-publisher v1.8.43 校验下载、`validate`、`login github-oidc`、`publish --skip-existing`）。
+- DSH 连接器文档/实现保持 0.1.2 的官方 Connector 行方案；`--uninstall` 保留其它 rows。
+
+### 已知限制
+
+- 真实 Windows 客户端应用内更新实测、干净 VM、MCP Registry 首次工作流结果、DSH 重启后连接器加载验证见发行前验收记录 / Release notes；未完成前不要视为通过。
+- 安装包仍无 Authenticode 代码签名。
+
 ## [0.1.2] — 2026-12-26
 
 **首次发布到 PyPI；重建 Windows 安装包；DSH 改用官方 MCP Connectors（不再生成插件 bundle）。**
@@ -134,6 +153,7 @@
   海关/广电为索引快照，需 `qualiquery index` 增量刷新。
 - `uvx` 分发未提供。
 
+[0.1.3]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.3
 [0.1.2]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.2
 [0.1.1]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.1
 [0.1.0]: https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.0

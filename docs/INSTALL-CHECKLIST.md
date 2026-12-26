@@ -4,9 +4,9 @@
 > 本机只能验证「产物存在 + 打包内 sidecar 行为」，安装/升级/卸载必须另测——这不是形式主义：
 > NSIS 安装器的路径、快捷方式、WebView2 依赖与卸载残留，只有真装一遍才知道。
 
-产物：`QualiQuery_0.1.2_x64-setup.exe`（27,427,269 B / 26.16 MiB；SHA256 `8345F936537C13155F42BCE24363EA19BE27887117DC7C5B4A64195D8AAA508F`）
+产物：`QualiQuery_0.1.3_x64-setup.exe`（33,036,746 B / 31.51 MiB；SHA256 `D29A27516039384100015067EF1ED24D7606B15CDCC0A9EE5966DE2BA5B52464`）
 
-> 状态（2026-12-23）：本清单**尚未在干净 Windows 虚拟机执行**。下文的 v0.1.2 产物只做过本机
+> 状态（2026-12-23）：本清单**尚未在干净 Windows 虚拟机执行**。下文的 v0.1.3 产物只做过本机
 > 签名校验、清单校验与冻结 sidecar 冒烟；安装、升级、卸载、WebView2、自启、卸载残留全部待勾选。
 
 ---
@@ -22,8 +22,8 @@
 
 ```powershell
 # 校验安装包（应与发布页一致）
-Get-FileHash .\QualiQuery_0.1.2_x64-setup.exe -Algorithm SHA256
-# 8345F936537C13155F42BCE24363EA19BE27887117DC7C5B4A64195D8AAA508F
+Get-FileHash .\QualiQuery_0.1.3_x64-setup.exe -Algorithm SHA256
+# D29A27516039384100015067EF1ED24D7606B15CDCC0A9EE5966DE2BA5B52464
 ```
 
 ## 1. 安装
@@ -67,7 +67,7 @@ Get-FileHash .\QualiQuery_0.1.2_x64-setup.exe -Algorithm SHA256
 - [ ] 保留上一版安装，直接运行新版 `setup.exe`
 - [ ] 覆盖安装成功；**数据不丢**：历史记录（查询历史）仍在
 - [ ] 版本号更新（设置/关于或 `/api/health` 的 version）
-- [ ] 设置 →「更新」tab：显示当前版本 v0.1.2；「探测可用更新源」能列出 GitHub 直连与镜像结果
+- [ ] 设置 →「更新」tab：显示当前版本 v0.1.3；「探测可用更新源」能列出 GitHub 直连与镜像结果
 - [ ] 未来版本：在「设置 → 更新」点「检查更新 → 下载更新 → 立即安装并重启」，确认验签与自动重启（v0.1.0 没有更新器，不能从 0.1.0 自动升级）
 
 ## 7. 卸载

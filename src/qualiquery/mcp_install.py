@@ -329,6 +329,10 @@ def _find_console_script() -> Path | None:
 
 
 def _launcher_command() -> tuple[str, list[str]]:
+    # 打包后的桌面 sidecar exe 同时充当 CLI（见 scripts/desktop_server.py）；
+    # 它没有同级的 qualiquery.exe console script，直接调用自己 + `mcp` 子命令。
+    if getattr(sys, "frozen", False):
+        return sys.executable, ["mcp"]
     script = _find_console_script()
     if script is not None:
         return str(script), ["mcp"]

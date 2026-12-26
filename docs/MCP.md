@@ -54,18 +54,18 @@ qualiquery mcp-install [选项]
 
 安装完**重载客户端或新开会话**；workspace scope（Claude Code project）第一次会要你审批项目 `.mcp.json`。
 
-### PyPI 安装（已发布 0.1.2）与 Git 直装
+### PyPI 安装（已发布 0.1.3）与 Git 直装
 
 ```powershell
-# 推荐：PyPI 0.1.2（2026-12-26 发布）
-uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp     # 直接跑 MCP server
-pip install "qualiquery[mcp]==0.1.2"                     # 或装进自己的环境
+# 推荐：PyPI 0.1.3（2026-12-26 发布）
+uvx --from "qualiquery[mcp]==0.1.3" qualiquery mcp     # 直接跑 MCP server
+pip install "qualiquery[mcp]==0.1.3"                     # 或装进自己的环境
 qualiquery mcp-install                                   # 安装器在已装包里
 ```
 
-- 想持久使用 `uvx` 的同一版本：`uv tool install "qualiquery[mcp]==0.1.2"`，再运行 `qualiquery mcp-install`。
+- 想持久使用 `uvx` 的同一版本：`uv tool install "qualiquery[mcp]==0.1.3"`，再运行 `qualiquery mcp-install`。
 - 源码 checkout 仍可用 `pip install -e ".[mcp]"`；`[mcp]` extra 必带，否则 `qualiquery mcp` 缺 `mcp` 依赖（`mcp-install` 会预检并报错）。
-- Git 直装（不经 PyPI）：`uv tool install "qualiquery[mcp]==0.1.2"`；需要 `uv` + Git。
+- Git 直装（不经 PyPI）：`uv tool install "qualiquery[mcp]==0.1.3"`；需要 `uv` + Git。
 
 ### 各客户端写到哪里
 
@@ -147,15 +147,15 @@ Skill 的触发条件、工具路由、结果解读规则（`ok=false` / `record
 
 ---
 
-## 3. Cursor / VS Code 一键按钮（PyPI 0.1.2）
+## 3. Cursor / VS Code 一键按钮（PyPI 0.1.3）
 
-下面的链接把服务器启动命令设为 `uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp`（需要本机 `uv`）。点击后客户端会先打开安装确认页；如果客户端的 MCP 已经配置好，也可直接 `qualiquery mcp-install --client ...`。
+下面的链接把服务器启动命令设为 `uvx --from "qualiquery[mcp]==0.1.3" qualiquery mcp`（需要本机 `uv`）。点击后客户端会先打开安装确认页；如果客户端的 MCP 已经配置好，也可直接 `qualiquery mcp-install --client ...`。
 
-[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS4yIiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
-[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.2%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS4zIiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.3%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
 
 - Cursor deeplink 格式 `cursor://anysphere.cursor-deeplink/mcp/install?name=...&config=<base64>` 或 `https://cursor.com/en/install-mcp?name=...&config=<urlencoded base64>`；上面用的是官方文档的 HTTPS 形式（`config` 是单个 server 对象的 base64，不含 `mcpServers` 包装）。
-- VS Code 链接是 `https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.2%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)>>)`（双重编码，官方文档写法）；Insiders 前缀为 `vscode-insiders:`。
+- VS Code 链接是 `https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.3%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)>>)`（双重编码，官方文档写法）；Insiders 前缀为 `vscode-insiders:`。
 - 如果按钮无反应：手工把 `mcpServers.qualiquery` 写进配置（见 §4）或直接 `qualiquery mcp-install --client cursor` / `--client vscode`。
 
 ---
@@ -171,7 +171,7 @@ Skill 的触发条件、工具路由、结果解读规则（`ok=false` / `record
       "command": "uvx",
       "args": [
         "--from",
-        "qualiquery[mcp]==0.1.2",
+        "qualiquery[mcp]==0.1.3",
         "qualiquery",
         "mcp"
       ],
@@ -183,14 +183,14 @@ Skill 的触发条件、工具路由、结果解读规则（`ok=false` / `record
 
 （已安装包时把 `command`/`args` 换成 `qualiquery.exe` + `["mcp"]` 或 `python -m qualiquery.main mcp`，用绝对路径最稳。`QUALIQUERY_HOME` 指向放 `config.yml` 与 `data/` 的父目录。）
 
-各客户端官方 CLI（PyPI `uvx --from "qualiquery[mcp]==0.1.2"`）：
+各客户端官方 CLI（PyPI `uvx --from "qualiquery[mcp]==0.1.3"`）：
 
 ```powershell
-claude mcp add --scope user --transport stdio qualiquery -- uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp
-codex mcp add qualiquery -- uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp
-cline mcp add qualiquery --yes -- uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp
-gemini mcp add --scope user qualiquery uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp
-code --add-mcp '{"name":"qualiquery","type":"stdio","command":"uvx","args":["--from","qualiquery[mcp]==0.1.2","qualiquery","mcp"]}'
+claude mcp add --scope user --transport stdio qualiquery -- uvx --from "qualiquery[mcp]==0.1.3" qualiquery mcp
+codex mcp add qualiquery -- uvx --from "qualiquery[mcp]==0.1.3" qualiquery mcp
+cline mcp add qualiquery --yes -- uvx --from "qualiquery[mcp]==0.1.3" qualiquery mcp
+gemini mcp add --scope user qualiquery uvx --from "qualiquery[mcp]==0.1.3" qualiquery mcp
+code --add-mcp '{"name":"qualiquery","type":"stdio","command":"uvx","args":["--from","qualiquery[mcp]==0.1.3","qualiquery","mcp"]}'
 ```
 
 Codex 手写 `~/.codex/config.toml`：
@@ -198,7 +198,7 @@ Codex 手写 `~/.codex/config.toml`：
 ```toml
 [mcp_servers.qualiquery]
 command = "uvx"
-args = ["--from", "qualiquery[mcp]==0.1.2", "qualiquery", "mcp"]
+args = ["--from", "qualiquery[mcp]==0.1.3", "qualiquery", "mcp"]
 ```
 
 旧版 VS Code 编辑器配置 `.vscode/mcp.json` 用顶层 `"servers"` 而不是 `mcpServers`，条目含 `"type": "stdio"`；本仓库 `mcp-install` 写 portable 路径，不写旧格式。Cline 的完整文件形状（installer 会写）：`~/.cline/data/settings/cline_mcp_settings.json` → `mcpServers.qualiquery` 带 `"disabled": false, "autoApprove": []`。
@@ -299,11 +299,11 @@ ICP 备案与药监列表本身不返回有效期。它们的 `status_basis` 会
 `caveats` 里（例如发放名单只含部级发证）。索引没命中时返回的 `hint` 会说明该用什么命令扩大范围。
 
 **能 Python 直接装成全局包吗？现在有 PyPI 吗？**
-有。2026-12-26 已发布 `qualiquery==0.1.2` 到 PyPI：`pip install "qualiquery[mcp]==0.1.2"` 或 `uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp`。`mcp` 是 optional extra，记得 `[mcp]`；Git 直装见 §0。
+有。2026-12-26 已发布 `qualiquery==0.1.3` 到 PyPI：`pip install "qualiquery[mcp]==0.1.3"` 或 `uvx --from "qualiquery[mcp]==0.1.3" qualiquery mcp`。`mcp` 是 optional extra，记得 `[mcp]`；Git 直装见 §0。
 
 **DSH 为什么要 MCP 连接器，不是插件？**
 
 DSH 自带 `mcp-manager` 与连接器 UI（`@deepseek-ai/dsh-client-ui-connectors`）。`mcp-install --client dsh` 只向 profile patch 写入官方连接器行 `mcp-server-qualiquery`（`@deepseek-ai/dsh-mcp-manager/server`）并安装 Skill；不需要第三方插件、不改 `dsh.profile.bundles`。
 
 **MCP Registry / 市场呢？**
-仓库有 `integrations/mcp-registry/server.json`（官方 `2025-12-11` schema：`io.github.QualiQuery/qualiquery`、PyPI `qualiquery` 0.1.2、uvx stdio）和打包 README 的 `mcp-name` 标记。**PyPI 0.1.2 已发布；`mcp-publisher` 的官方 Registry 条目尚未提交**（需 `mcp-publisher validate/login github/publish`）。发布后 VS Code 可用 `vscode:mcp/by-name/io.github.QualiQuery/qualiquery` 链接；Cursor 继续用 §3 的 PyPI 直连链接。
+仓库有 `integrations/mcp-registry/server.json`（官方 `2025-12-11` schema：`io.github.QualiQuery/qualiquery`、PyPI `qualiquery` 0.1.3、uvx stdio）和打包 README 的 `mcp-name` 标记。**PyPI 0.1.3 已发布；`mcp-publisher` 的官方 Registry 条目尚未提交**（需 `mcp-publisher validate/login github/publish`）。发布后 VS Code 可用 `vscode:mcp/by-name/io.github.QualiQuery/qualiquery` 链接；Cursor 继续用 §3 的 PyPI 直连链接。

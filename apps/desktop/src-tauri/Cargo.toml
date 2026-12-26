@@ -1,6 +1,6 @@
 [package]
 name = "qualiquery-desktop"
-version = "0.1.2"
+version = "0.1.3"
 description = "QualiQuery desktop shell"
 authors = ["QualiQuery contributors"]
 edition = "2021"

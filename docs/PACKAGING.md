@@ -1,19 +1,19 @@
 # 安装包体积账本与打包说明（PACKAGING）
 
 > 目标：把 Windows 一键安装包从 **44.6 MiB 压到 ≤30 MB**，且功能与测试不回退。
-> 结论：**达成**。当前 v0.1.2 安装包 = **27,427,269 字节（26.16 MiB）**，`pytest -q` = **428 passed**
-> （2026-12-26 实测）。打包后 sidecar 冒烟见 §11。
+> **当前 v0.1.3**：安装包 = **33,036,746 字节（31.51 MiB）**，`pytest -q` = **428 passed**（2026-12-26 实测）。
+> 原 ≤30 MB 目标在 0.1.0–0.1.2 达成；**0.1.3 为让桌面安装包内嵌 MCP server/CLI，sidecar 增加约 5.7 MB，体积回到 31.51 MiB，未达到 ≤30 MB**（仍比最初 44.6 MiB 小约 29%）。打包后 sidecar 冒烟见 §12。
 >
-> **口径**：§1–§10 记录 v0.1.0 / v0.1.1 的历史账本（v0.1.0 26,814,417 B / 25.57 MiB；
-> v0.1.1 27,378,268 B / 26.11 MiB），保留下来说明体积来源与排除依据。
-> **当前 v0.1.2 的数据以本页顶部和 §11 为准**。
+> **口径**：§1–§11 记录 v0.1.0 / v0.1.1 / v0.1.2 的历史账本（0.1.0 26,814,417 B / 25.57 MiB；
+> 0.1.1 27,378,268 B / 26.11 MiB；0.1.2 27,427,269 B / 26.16 MiB），保留下来用于说明体积来源与排除依据。
+> **当前 v0.1.3 的数据以本页顶部和 §12 为准**。
 
-## v0.1.2 当前产物（2026-12-26 20:57 实测）
+## v0.1.3 当前产物（2026-12-26 21:39 实测）
 
 ```
-apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.2_x64-setup.exe
-  27,427,269 B  /  26.16 MiB   （2026-12-26 20:57 +08）
-  SHA256  8345F936537C13155F42BCE24363EA19BE27887117DC7C5B4A64195D8AAA508F
+apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.3_x64-setup.exe
+  33,036,746 B  /  31.51 MiB   （2026-12-26 21:39 +08）
+  SHA256  D29A27516039384100015067EF1ED24D7606B15CDCC0A9EE5966DE2BA5B52464
   SHA256SUMS.txt 与安装包、updater 清单三方一致
 ```
 
@@ -491,6 +491,25 @@ Get-FileHash .\QualiQuery_0.1.0_x64-setup.exe -Algorithm SHA256   # 对照上面
 - **测试**：`pytest -q` = **428 passed**（`tests/test_mcp_install.py` 77 项，含 DSH 连接器替换后的新测试）；Ruff 全绿；能力矩阵逐字节一致。
 - 发布：PyPI `qualiquery==0.1.2` 上传成功（wheel 240,550 B / sdist 280,346 B；`uvx --from "qualiquery[mcp]==0.1.2" qualiquery mcp-install --list-clients` 已验证）；GitHub Release `v0.1.2` 的资产为同次构建产物。
 - **未验证**：干净 Windows VM 安装/卸载；真实的 0.1.1→0.1.2 应用内自动更新；真实 GUI 客户端逐一点击安装按钮；DSH 连接器行写入后需重启 DSH 才现场验证工具列表。
+
+## 12. v0.1.3：桌面安装包内嵌 MCP server / CLI（2026-12-26）
+
+- 版本号 0.1.2 → **0.1.3**（pyproject / `__version__` / server.json / 注册表 server.json / 桌面与 Web 包 / tauri.conf / Cargo.lock）。
+- **sidecar 内嵌 mcp extra**：构建前 `uv pip install --python .venv\Scripts\python.exe "mcp>=2,<3"`（mcp-types / pyjwt / jsonschema 等依赖一并进 .venv），重新 PyInstaller：
+  `dist/qualiquery-server.exe` = **30,734,883 B**（0.1.2 为 25,001,343 B，**+5,733,540 B**，构建于 21:33）。
+  - 冻结产物实测：`qualiquery-server.exe version` → `0.1.3`；`qualiquery-server.exe mcp` 走 stdio 握手 → `initialize_ok`、`tools/list` 5 个只读工具、`serverInfo.version=0.1.3`（独立空 `QUALIQUERY_HOME`，脚本 `.tmp/test_sidecar_mcp.py`，5/5 `readOnlyHint=true`）。
+  - `qualiquery-server.exe mcp-install --list-clients --json`、`--scope project --client cursor` 实测：在冻结 exe 中 `_launcher_command()` 因 `sys.frozen` 返回 `[sys.executable, "mcp"]`；写入的 config 是 `command=E:\QualiQuery\dist\qualiquery-server.exe, args=["mcp"]`（安装后就是 `%LOCALAPPDATA%\QualiQuery\qualiquery-server.exe`）。这样桌面安装包本身即可 `qualiquery-server.exe mcp-install --client ...` 或 `... mcp`，不再依赖 PyPI/venv。
+  - `scripts/desktop_server.py`：`argv[1]` 不以 `-` 开头时转 `qualiquery.main.main(argv)`；Tauri 壳仍用 `--host 127.0.0.1 --port 17823` 走原 uvicorn 分支。`scripts/qualiquery-server.spec` 仍包含包内 `SKILL.md`（datas）。
+  - **踩坑**：在 DSH 工具沙箱里把 `TEMP=C:\Users\Wujiyan\AppData\Local\Temp` 或 `D:\Caches\Temp` 直接跑 PyInstaller onefile 会报 `Could not create temporary directory!`，换到 workspace `.tmp/mei` 就正常；旧 0.1.2 exe 同样表现，说明是沙箱/临时目录环境限制而非本次二进制回归。真实桌面应用（非工具沙箱）按既有路径启动；本机打包 sidecar 冒烟脚本也统一设 `TEMP` 为 `.tmp/mei`。
+  - 大小代价：+5.73 MB 来自内嵌 MCP 依赖（`mcp`、`jsonschema` 等），不是又塞了第二份前端；包内 `SKILL.md` 仅 9 KB。
+- **NSIS 安装包重打**：`QualiQuery_0.1.3_x64-setup.exe` = **33,036,746 B / 31.51 MiB**（0.1.2 为 27,427,269 B / 26.16 MiB，**+5,609,477 B / +20.5%**），Tauri/NSIS 于 21:39 产出；
+  `qualiquery-desktop.exe` = 6,729,216 B；`web-dist` = 1,336,434 B；`SHA256SUMS.txt` 已更新为 `D29A27516039384100015067EF1ED24D7606B15CDCC0A9EE5966DE2BA5B52464`。
+  `.exe.sig` 440 B；独立 Ed25519 验证：`FILE_SIGNATURE_OK` / `TRUSTED_COMMENT_SIGNATURE_OK` / `TAMPER_REJECTED_OK`。
+- **updater 清单**：`scripts/make-latest-json.py --version 0.1.3 --pub-date 2026-12-26T13:50:00Z` 生成 3 份；`sha256` 与安装包一致；直连/镜像 URL 都指向 `v0.1.3`。
+- **打包后 HTTP 冒烟**：独立空 `QUALIQUERY_HOME` 启动新 sidecar：`/api/health` → `{"status":"ok","version":"0.1.3","sources":12}`；`/api/config` 默认/可写/非法 mirror 400；`/` 200。
+- **PyPI**：`qualiquery==0.1.3` 已上传（wheel 240,677 B / sdist 280,455 B，`upload.pypi.org` exit 0；JSON API 200；README 带 `mcp-name` 标记）。
+- **测试**：`pytest -q` = 428 passed；Ruff All checks passed；能力矩阵逐字节一致；`desktop_server` 分支/启动器改动由冻结产物手工验收（未新增单元测试，测试数不改）。
+- **仍待做**：真实 Windows 客户端 0.1.2 → 0.1.3 的应用内自动更新实测；干净 VM 安装/卸载；MCP Registry 正式条目提交结果；DSH 连接器行在本机 DSH 重启后的加载诊断（见发行前验收记录）。
 
 > ⚠️ **不要承诺「重新构建能得到同一个 SHA256」。** 实测同一棵树连续两次 PyInstaller
 > onefile 出包，字节就不同（24,952,278 / 24,953,180；加 `PYTHONHASHSEED=0` 后尺寸稳定在
