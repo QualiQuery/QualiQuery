@@ -42,6 +42,8 @@ qualiquery mcp-install        # 自动探测本机 AI 客户端并一键写入 M
 
 > 上面两个按钮使用 PyPI 上的 `uvx --from "qualiquery[mcp]==0.1.3"`（需要本机有 `uv`）；会打开客户端的安装确认页，不会静默安装。也可用上面的 `mcp-install`。
 
+也已在 **官方 MCP Registry** 发布：[`io.github.QualiQuery/qualiquery`](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery)（v0.1.3，PyPI `qualiquery[mcp]==0.1.3`，stdio）。
+
 然后问它「北京百度网讯科技有限公司有什么资质」，它会调用 `quali_entity` 拿到
 ICP 备案 / 公安备案 / 算法与生成式 AI 备案 / 增值电信 / 食品与器械 / 海关 / 文旅 / 广电 / 专利
 的完整清单，带编号、状态、有效期。详见 [docs/MCP.md](docs/MCP.md)。

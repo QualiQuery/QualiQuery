@@ -41,7 +41,8 @@ Get-FileHash .\QualiQuery_0.1.3_x64-setup.exe -Algorithm SHA256
 
 - 清单：`integrations/mcp-registry/server.json`（`io.github.QualiQuery/qualiquery`，版本 0.1.3，PyPI `qualiquery==0.1.3`，uvx `--from "qualiquery[mcp]==0.1.3"`，stdio）。
 - 新增 `.github/workflows/publish-mcp-registry.yml`：下载并校验官方 `mcp-publisher v1.8.43`，`validate` → `login github-oidc` → `publish --skip-existing`。
-- 状态：Workflow 首次运行结果见 GitHub Actions；Registry 条目可用官方 API 查询 `io.github.QualiQuery/qualiquery`。
+- **已发布成功**（2026-12-26 21:55 +08，workflow run `51957397831`）：`✓ Successfully published` → `✓ Server io.github.QualiQuery/qualiquery version 0.1.3`；官方 API 返回 `status=active`、`isLatest=true`。
+- 查询：[registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery)。
 
 ## 修正 / 延续 0.1.2
 
@@ -58,7 +59,7 @@ Get-FileHash .\QualiQuery_0.1.3_x64-setup.exe -Algorithm SHA256
 | 打包后 sidecar（CLI） | `version` → 0.1.3；`mcp-install --list-clients --json` exit 0；`--scope project` 写出的 command 为 sidecar exe + args `["mcp"]` |
 | 打包后 sidecar（MCP） | stdio 握手 + tools/list 5 工具 + 版本 0.1.3（独立空 `QUALIQUERY_HOME`） |
 | PyPI | 0.1.3 已上传；`https://pypi.org/pypi/qualiquery/0.1.3/json` HTTP 200，两文件大小匹配 |
-| MCP Registry | GitHub Actions `publish-mcp-registry` 工作流（首次运行状态见 Actions） |
+| MCP Registry | workflow `51957397831` success；官方 API 返回 `io.github.QualiQuery/qualiquery` 0.1.3，`status=active`、`isLatest=true` |
 | 真实客户端更新 | 见下方「更新实测」 |
 
 ### 更新实测

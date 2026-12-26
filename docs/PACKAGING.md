@@ -509,7 +509,8 @@ Get-FileHash .\QualiQuery_0.1.0_x64-setup.exe -Algorithm SHA256   # 对照上面
 - **打包后 HTTP 冒烟**：独立空 `QUALIQUERY_HOME` 启动新 sidecar：`/api/health` → `{"status":"ok","version":"0.1.3","sources":12}`；`/api/config` 默认/可写/非法 mirror 400；`/` 200。
 - **PyPI**：`qualiquery==0.1.3` 已上传（wheel 240,677 B / sdist 280,455 B，`upload.pypi.org` exit 0；JSON API 200；README 带 `mcp-name` 标记）。
 - **测试**：`pytest -q` = 428 passed；Ruff All checks passed；能力矩阵逐字节一致；`desktop_server` 分支/启动器改动由冻结产物手工验收（未新增单元测试，测试数不改）。
-- **仍待做**：真实 Windows 客户端 0.1.2 → 0.1.3 的应用内自动更新实测；干净 VM 安装/卸载；MCP Registry 正式条目提交结果；DSH 连接器行在本机 DSH 重启后的加载诊断（见发行前验收记录）。
+- **MCP Registry**：`publish-mcp-registry.yml` workflow 51957397831 success；`mcp-publisher` 报告 `Successfully published`；Registry API `status=active / isLatest=true`。
+- **仍待做**：真实 Windows 客户端 0.1.2 → 0.1.3 的应用内自动更新实测；干净 VM 安装/卸载；DSH 连接器行在本机 DSH 重启后的加载诊断（见发行前验收记录）。
 
 > ⚠️ **不要承诺「重新构建能得到同一个 SHA256」。** 实测同一棵树连续两次 PyInstaller
 > onefile 出包，字节就不同（24,952,278 / 24,953,180；加 `PYTHONHASHSEED=0` 后尺寸稳定在
