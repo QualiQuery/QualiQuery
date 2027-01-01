@@ -1,0 +1,64 @@
+name: Attest published release checksums
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verify:
+    if: github.repository == 'QualiQuery/QualiQuery' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare public downloads with the reviewed release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest="$GITHUB_WORKSPACE/docs/releases/v0.1.5.sha256"
+          mkdir -p "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          while read -r digest name; do
+            [[ "$digest" =~ ^[a-f0-9]{64}$ && "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]+$ ]]
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 3 --output "$name" "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.1.5/$name"
+          done < "$manifest"
+          sha256sum --strict --check "$manifest"
+          sha256sum --strict --check SHA256SUMS.txt
+          sha256sum --strict --check SHA256SUMS-portable-r2.txt
+      - name: Sign the release verification statement
+        id: sign
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: docs/releases/v0.1.5.sha256
+          predicate-type: https://github.com/QualiQuery/QualiQuery/attestations/release-checksums/v1
+          predicate: |
+            {
+              "release": "https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.5",
+              "manifest": "docs/releases/v0.1.5.sha256",
+              "verification": "All listed public release downloads matched the reviewed SHA-256 checksums."
+            }
+      - name: Verify every subject with GitHub CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.sign.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          for file in "$RUNNER_TEMP"/release/*; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --bundle "$BUNDLE" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/attest-release.yml" \
+              --predicate-type https://github.com/QualiQuery/QualiQuery/attestations/release-checksums/v1
+          done
+          cp "$BUNDLE" "$RUNNER_TEMP/QualiQuery-v0.1.5.sigstore.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualiquery-release-verification
+          path: ${{ runner.temp }}/QualiQuery-v0.1.5.sigstore.json
+          if-no-files-found: error
