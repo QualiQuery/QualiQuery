@@ -1,0 +1,39 @@
+name: Verify published Windows installers
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    if: github.repository == 'QualiQuery/QualiQuery' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download and verify published installers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'https://github.com/QualiQuery/QualiQuery/releases/download'
+          $digests = @{
+            '0.1.4' = 'c5259d628657b4e70b4b09ea01f96040d28434f37bca78811d7f811c4f9fbfe2'
+            '0.1.5' = '3703bb843906ab560c37fc2e9af24d2370f771221a67de694e518254d1acc7d0'
+          }
+          foreach ($version in $digests.Keys) {
+            $name = "QualiQuery_${version}_x64-setup.exe"
+            curl.exe --fail --show-error --silent --location --retry 3 --proto '=https' --proto-redir '=https' -o $name "$base/v$version/$name"
+            if ($LASTEXITCODE -or (Get-FileHash $name).Hash -ne $digests[$version]) { throw "Invalid download $name" }
+          }
+          $bundle = 'QualiQuery-v0.1.5.sigstore.json'
+          curl.exe --fail --show-error --silent --location --retry 3 --proto '=https' --proto-redir '=https' -o $bundle "$base/v0.1.5/$bundle"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh attestation verify QualiQuery_0.1.5_x64-setup.exe --repo QualiQuery/QualiQuery --bundle $bundle --source-ref refs/heads/main --deny-self-hosted-runners --signer-workflow QualiQuery/QualiQuery/.github/workflows/attest-release.yml --predicate-type https://github.com/QualiQuery/QualiQuery/attestations/release-checksums/v1
+      - name: Install, upgrade, check the installed server and uninstall
+        shell: pwsh
+        run: ./scripts/test-installed-windows.ps1 -PreviousInstaller ./QualiQuery_0.1.4_x64-setup.exe -Installer ./QualiQuery_0.1.5_x64-setup.exe
