@@ -1,6 +1,11 @@
 name: Verify published Windows installers
 on:
   workflow_dispatch:
+    inputs:
+      reproduce_legacy_upgrade:
+        description: Reproduce the known 0.1.4 to 0.1.5 in-place upgrade residue (expected failure)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,6 +39,6 @@ jobs:
           curl.exe --fail --show-error --silent --location --retry 3 --proto '=https' --proto-redir '=https' -o $bundle "$base/v0.1.5/$bundle"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           gh attestation verify QualiQuery_0.1.5_x64-setup.exe --repo QualiQuery/QualiQuery --bundle $bundle --source-ref refs/heads/main --deny-self-hosted-runners --signer-workflow QualiQuery/QualiQuery/.github/workflows/attest-release.yml --predicate-type https://github.com/QualiQuery/QualiQuery/attestations/release-checksums/v1
-      - name: Install, upgrade, check the installed server and uninstall
+      - name: Verify clean installation and migration from 0.1.4
         shell: pwsh
-        run: ./scripts/test-installed-windows.ps1 -PreviousInstaller ./QualiQuery_0.1.4_x64-setup.exe -Installer ./QualiQuery_0.1.5_x64-setup.exe
+        run: ./scripts/test-installed-windows.ps1 -CleanReinstall:$${{ !inputs.reproduce_legacy_upgrade }} -PreviousInstaller ./QualiQuery_0.1.4_x64-setup.exe -Installer ./QualiQuery_0.1.5_x64-setup.exe

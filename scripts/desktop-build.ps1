@@ -5,15 +5,37 @@ param(
   [switch]$SkipPythonInstall,
   [switch]$SkipWebInstall,
   [switch]$UnsignedPreview,
-  [string]$Bundles = ""
+  [string]$Bundles = "",
+  [string]$AuthenticodeThumbprint,
+  [string]$TimestampUrl
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $desktop = Join-Path $root 'apps\desktop'
 $target = 'x86_64-pc-windows-msvc'
+$authenticode = $PSBoundParameters.ContainsKey('AuthenticodeThumbprint') -or $PSBoundParameters.ContainsKey('TimestampUrl')
+$tauriDir = Join-Path $desktop 'src-tauri'
+$bundledSidecar = Join-Path $tauriDir "binaries\qualiquery-server-$target.exe"
+if ($authenticode) {
+  . (Join-Path $PSScriptRoot 'desktop-authenticode.ps1')
+  if ($UnsignedPreview) { throw 'Authenticode cannot be combined with -UnsignedPreview.' }
+  $config = New-AuthenticodeConfig $AuthenticodeThumbprint $TimestampUrl
+  $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tauriDir 'tauri.conf.json') | ConvertFrom-Json
+  $targets = if ($Bundles) { $Bundles.Split(',') } else { $manifest.bundle.targets }
+  foreach ($bundle in $targets) {
+    if ($bundle -notin @('nsis', 'msi')) { throw 'Authenticode supports only nsis and msi.' }
+  }
+  $cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$AuthenticodeThumbprint" -CodeSigningCert -ErrorAction SilentlyContinue
+  $now = Get-Date
+  if (-not $cert.HasPrivateKey -or $now -lt $cert.NotBefore -or $now -gt $cert.NotAfter) {
+    throw 'A current code-signing certificate with a private key is required in Cert:\CurrentUser\My.'
+  }
+  $signTool = (Get-Command signtool.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+  if ($SkipPythonBuild) { Assert-AuthenticodeSignature $bundledSidecar $AuthenticodeThumbprint }
+}
 function Need([string]$name) {
   $command = Get-Command $name -ErrorAction SilentlyContinue
-  if (-not $command) { throw "缺少 $name。请先安装 Rust stable / Node.js / pnpm。" }
+  if (-not $command) { throw "Missing $name. Install stable Rust, Node.js and pnpm first." }
   return $command.Source
 }
 $pnpm = Need 'pnpm'
@@ -22,16 +44,14 @@ $null = Need 'rustc'
 $python = Join-Path $root '.venv\Scripts\python.exe'
 if (-not (Test-Path $python) -and $env:QUALIQUERY_PYTHON) { $python = $env:QUALIQUERY_PYTHON }
 if (-not (Test-Path $python)) {
-  # 退回 PATH 上的 python（GitHub Actions 走这条）；原先写死本机 conda 路径，
-  # 导致 desktop-release workflow 在 CI 上必然失败。
+  # GitHub Actions provides Python on PATH.
   $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
   if ($pythonCmd) { $python = $pythonCmd.Source }
 }
-if (-not (Test-Path $python)) { throw '找不到 Python。请先运行 scripts\install-windows.ps1。' }
+if (-not (Test-Path $python)) { throw 'Python was not found. Run scripts\install-windows.ps1 first.' }
 $runtimeRoot = Split-Path (Split-Path $python -Parent) -Parent
-# `$python` 可能是 venv 的 python（base 是 conda 环境）。PyInstaller 靠 PATH 找
-# OpenSSL 等非 Python DLL；只加 venv 自己的目录会漏掉 conda 的 Library\bin，
-# 打出来的 sidecar 启动时报 `_ssl` DLL load failed。所以把 base_prefix 也加进去。
+# PyInstaller searches PATH for OpenSSL and other DLLs. A venv based on
+# Conda also needs Library\bin from its base Python to load _ssl.
 $basePrefix = (& $python -c "import sys; print(sys.base_prefix)" | Select-Object -Last 1)
 $basePrefix = if ($basePrefix) { $basePrefix.Trim() } else { '' }
 foreach ($pyRoot in @($runtimeRoot, $basePrefix)) {
@@ -45,29 +65,34 @@ foreach ($pyRoot in @($runtimeRoot, $basePrefix)) {
 }
 if (-not $SkipWebInstall) {
   & $pnpm --dir (Join-Path $root 'apps\web') install --frozen-lockfile
-  if ($LASTEXITCODE -ne 0) { throw '安装 Web 前端依赖失败。' }
+  if ($LASTEXITCODE -ne 0) { throw 'Failed to install Web UI dependencies.' }
 }
 & $pnpm --dir (Join-Path $root 'apps\web') run build
-if ($LASTEXITCODE -ne 0) { throw '构建 Web 前端失败。' }
+if ($LASTEXITCODE -ne 0) { throw 'Failed to build the Web UI.' }
 $webDist = Join-Path $root 'apps\web\dist'
-if (-not (Test-Path (Join-Path $webDist 'index.html'))) { throw '前端 dist 构建失败。' }
+if (-not (Test-Path (Join-Path $webDist 'index.html'))) { throw 'The Web UI build did not produce index.html.' }
 if (-not $SkipPythonBuild) {
   if (-not $SkipPythonInstall) {
     & $python -m pip install -e "${root}[desktop,mcp]"
-    if ($LASTEXITCODE -ne 0) { throw '安装 QualiQuery 桌面与 MCP 依赖失败。' }
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to install QualiQuery desktop and MCP dependencies.' }
   }
-  # 体积相关的排除项与「不内嵌 web-dist」都在 spec 里，参数只传达输出位置，
-  # 免得这一行再变回几百字符的 --exclude-module 串。见 docs/PACKAGING.md。
+  # The spec excludes unused modules and web-dist to keep the sidecar small.
+  # See docs/PACKAGING.md for the full packaging process.
   $spec = Join-Path $root 'scripts\qualiquery-server.spec'
   & $python -m PyInstaller $spec --clean --noconfirm --distpath (Join-Path $root 'dist') --workpath (Join-Path $root 'build')
-  if ($LASTEXITCODE -ne 0) { throw '构建 Python sidecar 失败。' }
+  if ($LASTEXITCODE -ne 0) { throw 'Failed to build the Python sidecar.' }
   $bin = Join-Path $desktop 'src-tauri\binaries'
   New-Item -ItemType Directory -Force -Path $bin | Out-Null
   $sidecar = Join-Path $root 'dist\qualiquery-server.exe'
-  # 用隔离目录启动冻结产物，检查真实的 stdio 握手和只读工具清单。
+  # Check the frozen sidecar in isolation using the MCP stdio handshake and read-only tool list.
   & $python (Join-Path $root 'scripts\mcp_smoke.py') --sidecar $sidecar
-  if ($LASTEXITCODE -ne 0) { throw '打包后的 sidecar 未通过 MCP 握手或工具清单检查。' }
-  Copy-Item $sidecar (Join-Path $bin "qualiquery-server-$target.exe") -Force
+  if ($LASTEXITCODE -ne 0) { throw 'The frozen sidecar failed the MCP handshake or tool list check.' }
+  if ($authenticode) {
+    & $signTool sign /sha1 $AuthenticodeThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $sidecar
+    if ($LASTEXITCODE -ne 0) { throw 'SignTool failed to sign and timestamp the sidecar.' }
+    Assert-AuthenticodeSignature $sidecar $AuthenticodeThumbprint
+  }
+  Copy-Item $sidecar $bundledSidecar -Force
 }
 $resource = Join-Path $desktop 'web-dist'
 if (Test-Path $resource) { Remove-Item $resource -Recurse -Force }
@@ -77,7 +102,7 @@ Push-Location $desktop
 try {
   if (-not $SkipWebInstall) {
     & $pnpm install --frozen-lockfile
-    if ($LASTEXITCODE -ne 0) { throw '桌面前端依赖安装失败。' }
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to install desktop UI dependencies.' }
   }
   $buildArgs = @('exec', 'tauri', 'build')
   if (-not [string]::IsNullOrWhiteSpace($Bundles)) { $buildArgs += @('--bundles', $Bundles) }
@@ -89,16 +114,29 @@ try {
     [IO.File]::WriteAllText($previewConfig, '{"bundle":{"createUpdaterArtifacts":false}}')
     $buildArgs += @('--config', $previewConfig)
     $env:CARGO_TARGET_DIR = Join-Path $previewDir 'target'
-    Write-Warning '本地预览不生成更新签名，禁止将预览包用于发布。'
+    Write-Warning 'Preview builds have no updater signature. Do not publish these installers.'
+  }
+  if ($authenticode) {
+    # Let Tauri sign the shell and installers before creating updater .sig files.
+    $signConfig = Join-Path $root 'dist\desktop-authenticode.json'
+    New-Item -ItemType Directory -Force -Path (Split-Path $signConfig) | Out-Null
+    [IO.File]::WriteAllText($signConfig, ($config | ConvertTo-Json -Depth 5))
+    $buildArgs += @('--config', $signConfig)
+    $env:CARGO_TARGET_DIR = Join-Path $tauriDir 'target'
+    $started = [datetime]::UtcNow
   }
   & $pnpm @buildArgs
-  if ($LASTEXITCODE -ne 0) { throw 'Tauri 安装包构建失败。' }
+  if ($LASTEXITCODE -ne 0) { throw 'Failed to build the Tauri installer.' }
+  if ($authenticode) {
+    $profileDir = Join-Path $env:CARGO_TARGET_DIR 'release'
+    Assert-AuthenticodeBundle $profileDir $bundledSidecar $manifest.version $targets $AuthenticodeThumbprint $started
+  }
 } finally {
   $env:CARGO_TARGET_DIR = $previousTargetDir
   Pop-Location
 }
 if ($UnsignedPreview) {
-  Write-Host '本地预览构建完成：dist\desktop-preview\target\release\bundle'
+  Write-Host 'Preview installers are in dist\desktop-preview\target\release\bundle'
 } else {
-  Write-Host '桌面构建完成：apps\desktop\src-tauri\target\release\bundle'
+  Write-Host 'Desktop installers are in apps\desktop\src-tauri\target\release\bundle'
 }

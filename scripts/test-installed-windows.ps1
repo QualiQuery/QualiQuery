@@ -2,7 +2,9 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PreviousInstaller,
-    [Parameter(Mandatory)][string]$Installer
+    [Parameter(Mandatory)][string]$Installer,
+    [string]$Version = '0.1.5',
+    [switch]$CleanReinstall
 )
 
 Set-StrictMode -Version Latest
@@ -99,7 +101,7 @@ function Assert-Installation {
     }
     $actual = Invoke-TestProcess $sidecar 'version' 90
     if ($actual -ne $Version) { throw "Expected sidecar $Version, got '$actual'" }
-    if ($Version -eq '0.1.5') {
+    if ($Version -ne '0.1.4') {
         $result = Invoke-TestProcess $python ('"{0}" --sidecar "{1}"' -f $mcpCheck, $sidecar) 330
         if ($result -notmatch 'MCP OK') { throw "Installed sidecar did not pass MCP checks. $result" }
         Write-Host $result
@@ -134,13 +136,30 @@ $fresh = Join-Path $work 'fresh'
 
 # /NS skips shortcut creation. Never pass /R (launch the desktop app).
 Invoke-TestProcess $newExe "/S /NS /D=$fresh"
-Assert-Installation $fresh '0.1.5'
+Assert-Installation $fresh $Version
 Uninstall-TestBuild $fresh
 
 Invoke-TestProcess $oldExe "/S /NS /D=$upgrade"
 Assert-Installation $upgrade '0.1.4'
-Invoke-TestProcess $newExe "/S /NS /UPDATE /D=$upgrade"
-Assert-Installation $upgrade '0.1.5'
+if ($CleanReinstall) {
+    # The original 0.1.5 installer retained the previous version's _up_ assets.
+    Uninstall-TestBuild $upgrade
+    Invoke-TestProcess $newExe "/S /NS /D=$upgrade"
+} else {
+    $legacy = Join-Path $upgrade '_up_\web-dist'
+    $note = Join-Path $legacy 'assets\user-note.txt'
+    Set-Content -LiteralPath $note -Value 'keep' -NoNewline
+    Invoke-TestProcess $newExe "/S /NS /UPDATE /D=$upgrade"
+    if ((Get-Content -LiteralPath $note -Raw) -ne 'keep') { throw 'Upgrade touched an unrelated file' }
+    $remaining = @(Get-ChildItem -LiteralPath $legacy -File -Recurse -Force)
+    if ($remaining.Count -ne 1) { throw "Upgrade retained $($remaining.Count - 1) legacy Web files" }
+    Write-Host 'Upgrade removed only the legacy Web assets and preserved the user file.'
+    Remove-Item -LiteralPath $note
+    # The sentinel kept these directories nonempty. Remove only empty test directories.
+    foreach ($path in @((Split-Path $note), $legacy, (Split-Path $legacy))) {
+        [IO.Directory]::Delete($path, $false)
+    }
+}
+Assert-Installation $upgrade $Version
 Uninstall-TestBuild $upgrade
-
-Write-Host 'Verified NSIS upgrade and clean installation on the hosted runner.'
+Write-Host "Verified NSIS on the hosted runner. Clean reinstall: $CleanReinstall"

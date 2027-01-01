@@ -1656,9 +1656,11 @@ browser = [
     { name = "playwright" },
 ]
 desktop = [
+    { name = "cryptography" },
     { name = "pyinstaller" },
 ]
 dev = [
+    { name = "cryptography" },
     { name = "mypy" },
     { name = "openpyxl" },
     { name = "pytest" },
@@ -1676,6 +1678,8 @@ xlsx = [
 [package.metadata]
 requires-dist = [
     { name = "aiosqlite", specifier = ">=0.19" },
+    { name = "cryptography", marker = "extra == 'desktop'", specifier = ">=43" },
+    { name = "cryptography", marker = "extra == 'dev'", specifier = ">=43" },
     { name = "curl-cffi", specifier = ">=0.7" },
     { name = "fastapi", specifier = ">=0.110" },
     { name = "httpx", specifier = ">=0.27" },

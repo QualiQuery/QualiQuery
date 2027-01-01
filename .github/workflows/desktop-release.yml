@@ -1,25 +1,42 @@
 name: desktop-release
 
-# 手动触发。分支只产出构建文件，匹配版本的 tag 才上传到对应 Release。
+# 手动触发。分支只产出构建文件，匹配版本的 tag 只向已有草稿追加新文件。
 
 on:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   windows:
+    if: github.repository == 'QualiQuery/QualiQuery' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    timeout-minutes: 60
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check the release version before signing
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match v$version"
+          }
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.11'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: pnpm/action-setup@v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.15.4
       - name: Install locked desktop dependencies
@@ -50,33 +67,60 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
-            throw "Tag $env:GITHUB_REF_NAME does not match v$version"
+          $bundle = 'apps/desktop/src-tauri/target/release/bundle'
+          $installer = Get-Item "$bundle/nsis/QualiQuery_${version}_x64-setup.exe"
+          $msi = Get-Item "$bundle/msi/QualiQuery_${version}_x64_zh-CN.msi"
+          $out = New-Item -ItemType Directory -Path dist/update
+          Copy-Item -LiteralPath $installer.FullName, "$($installer.FullName).sig", $msi.FullName -Destination $out
+          function Write-Checksums {
+            Get-ChildItem -LiteralPath $out -File | Where-Object Name -ne 'SHA256SUMS.txt' |
+              Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName).Hash)  $($_.Name)" } |
+              Set-Content -Encoding ascii dist/update/SHA256SUMS.txt
           }
-          $installer = Get-Item "apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_${version}_x64-setup.exe"
-          New-Item -ItemType Directory -Force -Path dist/update | Out-Null
-          $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer.FullName).Hash
-          "$digest  $($installer.Name)" | Set-Content -Encoding ascii dist/update/SHA256SUMS.txt
-          python scripts/make-latest-json.py --version $version --repo $env:GITHUB_REPOSITORY --installer $installer.FullName --sha256sums dist/update/SHA256SUMS.txt
-      - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
+          Write-Checksums
+          python scripts/make-latest-json.py --version $version --repo $env:GITHUB_REPOSITORY --installer "dist/update/$($installer.Name)" --sha256sums dist/update/SHA256SUMS.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Checksums
+      - name: Check a fresh install and a real upgrade from 0.1.4
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          $old = 'QualiQuery_0.1.4_x64-setup.exe'
+          curl.exe -fsSL --retry 3 --proto '=https' --proto-redir '=https' -o $old "https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.4/$old"
+          if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne 'c5259d628657b4e70b4b09ea01f96040d28434f37bca78811d7f811c4f9fbfe2') { throw 'Invalid 0.1.4 installer' }
+          ./scripts/test-installed-windows.ps1 -PreviousInstaller $old -Installer "dist/update/QualiQuery_${version}_x64-setup.exe" -Version $version
+      - name: Attest the tested build
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/update/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qualiquery-windows-installer
           if-no-files-found: error
-          path: |
-            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe.sig
-            dist/update/latest*.json
-            dist/update/SHA256SUMS.txt
-      - name: Attach installers to tag release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+          path: dist/update/*
+
+  attach:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
-          fail_on_unmatched_files: true
-          files: |
-            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe.sig
-            dist/update/latest*.json
-            dist/update/SHA256SUMS.txt
+          name: qualiquery-windows-installer
+          path: dist/update
+      - name: Append to a matching draft without replacing any existing file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd dist/update
+          sha256sum --check --strict SHA256SUMS.txt
+          release=$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets,tagName)
+          jq -e --arg tag "$GITHUB_REF_NAME" '.isDraft and .tagName == $tag' <<< "$release"
+          for path in *; do
+            jq -e --arg name "$path" 'all(.assets[]; .name != $name)' <<< "$release"
+          done
+          gh release upload "$GITHUB_REF_NAME" ./*

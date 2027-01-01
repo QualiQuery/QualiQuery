@@ -32,8 +32,8 @@ xlsx = ["openpyxl>=3.1"]
 browser = ["playwright>=1.44"]
 # MCP server
 mcp = ["mcp>=2.0,<3"]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-cov>=5", "ruff>=0.5", "mypy>=1.10", "openpyxl>=3.1"]
-desktop = ["pyinstaller>=6.0"]
+dev = ["cryptography>=43", "pytest>=8", "pytest-asyncio>=0.23", "pytest-cov>=5", "ruff>=0.5", "mypy>=1.10", "openpyxl>=3.1"]
+desktop = ["cryptography>=43", "pyinstaller>=6.0"]
 
 [project.scripts]
 qualiquery = "qualiquery.main:main"

@@ -8,7 +8,7 @@
         --installer apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.1_x64-setup.exe
 
 脚本做的事：
-1. 校验安装包与同名的 ``.exe.sig``（Tauri ``createUpdaterArtifacts`` 产物）存在；
+1. 用桌面配置中的公钥校验安装包和 minisign 的可信注释。
 2. 若安装包旁有 ``SHA256SUMS.txt`` 且列出了该文件，核对 SHA256；
 3. 写 ``dist/update/latest.json``：清单内容与官方 release 资产一致，URL 指向 GitHub 直连；
 4. 为每个 ``--mirrors`` 里的前缀写 ``latest-<slug>.json``：同样内容，但 URL 换成
@@ -25,11 +25,17 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -44,43 +50,98 @@ def mirror_slug(mirror_id: str) -> str:
 
 
 def parse_mirrors(values: list[str] | tuple[str, ...]) -> list[tuple[str, str]]:
-    """解析 ``id=prefix`` 列表；id 仅允许小写字母/数字/点，prefix 必须 https:// 结尾带 /。"""
+    """镜像名限小写字母、数字、短横线与点，不允许重名或输出文件名冲突。"""
     parsed: list[tuple[str, str]] = []
+    slugs = set()
     for raw in values:
         if "=" not in raw:
             raise ValueError(f"镜像格式应为 id=https://prefix/：{raw!r}")
         mirror_id, prefix = raw.split("=", 1)
         mirror_id = mirror_id.strip()
         prefix = prefix.strip()
-        if not mirror_id or not prefix.startswith("https://") or not prefix.endswith("/"):
+        url = urlsplit(prefix)
+        slug = mirror_slug(mirror_id)
+        if (
+            not re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)*", mirror_id)
+            or slug in slugs
+            or not prefix.startswith("https://")
+            or not prefix.endswith("/")
+            or not url.hostname
+            or url.username is not None
+            or url.port == 0
+            or re.search(r"[\s\\?#\x00-\x1f\x7f]", prefix)
+        ):
             raise ValueError(f"镜像 id/前缀不合法：{raw!r}")
+        slugs.add(slug)
         parsed.append((mirror_id, prefix))
     return parsed
 
 
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest().upper()
+def verify_signature(installer: Path, data: bytes, signature: str, version: str) -> None:
+    """核对 Tauri 的两层 Base64 封装和 minisign 的文件签名、可信注释签名。"""
+    config = ROOT / "apps" / "desktop" / "src-tauri" / "tauri.conf.json"
+    pubkey = json.loads(config.read_bytes())["plugins"]["updater"]["pubkey"]
+    if not isinstance(pubkey, str):
+        raise ValueError("更新公钥格式错误")
+    public_lines = base64.b64decode(pubkey.strip(), validate=True).splitlines()
+    lines = base64.b64decode(signature, validate=True).splitlines()
+    if len(public_lines) != 2 or not public_lines[0].startswith(b"untrusted comment: "):
+        raise ValueError("更新公钥格式错误")
+    if len(lines) != 4 or not lines[0].startswith(b"untrusted comment: ") or not lines[2].startswith(b"trusted comment: "):
+        raise ValueError("更新签名格式错误")
+    public = base64.b64decode(public_lines[1], validate=True)
+    packet = base64.b64decode(lines[1], validate=True)
+    if len(public) != 42 or public[:2] != b"Ed" or len(packet) != 74 or packet[:2] not in (b"Ed", b"ED"):
+        raise ValueError("不支持的 minisign 算法或长度错误")
+    if packet[2:10] != public[2:10]:
+        raise ValueError("更新签名与配置公钥的 ID 不匹配")
+    key = Ed25519PublicKey.from_public_bytes(public[10:])
+    key.verify(packet[10:], hashlib.blake2b(data).digest() if packet[:2] == b"ED" else data)
+    comment = lines[2].removeprefix(b"trusted comment: ")
+    key.verify(base64.b64decode(lines[3], validate=True), packet[10:] + comment)
+    # 只生成新版客户端可以接受的清单，禁止未绑定版本或字段重复的签名。
+    expected = {"file": installer.name, "version": version}
+    for field in comment.decode("utf-8").split("\t"):
+        name, separator, value = field.partition(":")
+        if name in {"file", "version"}:
+            if not separator or name not in expected or value != expected.pop(name):
+                raise ValueError(f"签名中的 {name} 重复或与目标版本或文件名不符")
+    if "version" in expected:
+        raise ValueError("更新签名未绑定版本号")
 
 
 def read_sums(path: Path) -> dict[str, str]:
-    """读 Gitea/GNU 风格 ``<SHA256>  <filename>``（也容忍 ``SHA256SUMS.txt: <SHA>`` 这类单行写法）。"""
+    """支持 GNU 校验单和 SHA256: filename，拒绝无效行以及重复文件名。"""
     sums: dict[str, str] = {}
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
-        if not line:
+        if not line or line.startswith("#"):
             continue
-        if ":" in line and "  " not in line:
-            head, tail = line.split(":", 1)
-            sums[tail.strip().lstrip("*")] = head.strip().upper()
-            continue
-        parts = line.split()
-        if len(parts) >= 2 and len(parts[0]) == 64:
-            sums[parts[-1].lstrip("*")] = parts[0].upper()
+        match = re.fullmatch(r"([0-9a-fA-F]{64})(?::\s*|\s+)\*?(.+)", line)
+        if not match or match[2] in sums:
+            raise ValueError(f"校验单格式错误或文件名重复 {path}")
+        sums[match[2]] = match[1].upper()
     return sums
+
+
+def check_sums(installer: Path, digest: str, explicit: Path | None) -> bool:
+    candidates = [explicit] if explicit else [
+        installer.parent / "SHA256SUMS.txt",
+        installer.parent.parent / "SHA256SUMS.txt",
+        ROOT / "SHA256SUMS.txt",
+    ]
+    for path in candidates:
+        if explicit is None and not path.is_file():
+            continue
+        expected = read_sums(path).get(installer.name)
+        if expected is None:
+            continue
+        if expected != digest:
+            raise ValueError(f"SHA256 不一致，{path} 记录 {expected}，实际 {digest}")
+        return True
+    if explicit:
+        raise ValueError(f"校验单 {explicit} 中没有 {installer.name}")
+    return False
 
 
 def release_url(repo: str, tag: str, filename: str) -> str:
@@ -144,30 +205,32 @@ def main(argv: list[str] | None = None) -> int:
     if not installer.is_file():
         print(f"找不到安装包：{installer}", file=sys.stderr)
         return 2
-    if not sig.is_file() or not sig.read_text(encoding="utf-8").strip():
-        print(f"找不到更新签名 .sig：{sig}\n先带 TAURI_SIGNING_PRIVATE_KEY 重打安装包（createUpdaterArtifacts=true）。", file=sys.stderr)
+    if not sig.is_file():
+        print(f"找不到更新签名 .sig：{sig}", file=sys.stderr)
+        return 2
+    try:
+        mirrors = parse_mirrors([m for m in args.mirrors if m])
+        signature = sig.read_text(encoding="ascii").strip()
+        if not signature:
+            raise ValueError(f"更新签名为空 {sig}")
+        # 签名和 SHA256 必须对应同一份安装包字节。
+        data = installer.read_bytes()
+    except (OSError, ValueError) as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    digest = hashlib.sha256(data).hexdigest().upper()
+    size = len(data)
+    try:
+        sums_checked = check_sums(installer, digest, args.sha256sums)
+    except (OSError, ValueError) as exc:
+        print(exc, file=sys.stderr)
+        return 3
+    try:
+        verify_signature(installer, data, signature, version)
+    except (OSError, ValueError, KeyError, TypeError, InvalidSignature) as exc:
+        print(f"安装包或可信注释验签失败，请检查签名和更新公钥。{exc}", file=sys.stderr)
         return 2
 
-    digest = sha256_file(installer)
-    size = installer.stat().st_size
-    sums_candidates = [args.sha256sums] if args.sha256sums else [
-        installer.parent / "SHA256SUMS.txt",
-        installer.parent.parent / "SHA256SUMS.txt",
-        ROOT / "SHA256SUMS.txt",
-    ]
-    sums_checked = False
-    for candidate in sums_candidates:
-        if candidate and candidate.is_file():
-            sums = read_sums(candidate)
-            if installer.name in sums:
-                sums_checked = True
-                if sums[installer.name] != digest:
-                    print(
-                        f"SHA256 不一致：{candidate} 记录 {sums[installer.name]}，实际 {digest}",
-                        file=sys.stderr,
-                    )
-                    return 3
-                break
     if args.notes is not None:
         notes = args.notes
     else:
@@ -175,7 +238,6 @@ def main(argv: list[str] | None = None) -> int:
         notes = notes_file.read_text(encoding="utf-8").strip() if notes_file.is_file() else ""
 
     pub_date = args.pub_date or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    signature = sig.read_text(encoding="utf-8").strip()
     direct_url = release_url(args.repo, tag, installer.name)
     out_dir: Path = args.out_dir
 
@@ -189,7 +251,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     write_json(out_dir / "latest.json", direct_manifest)
 
-    mirrors = parse_mirrors([m for m in args.mirrors if m]) if args.mirrors else []
     written = [out_dir / "latest.json"]
 
     for mirror_id, prefix in mirrors:
@@ -208,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"installer : {installer}")
     print(f"size      : {size} bytes ({size / 1048576:.2f} MiB)")
+    print("minisign  : installer and trusted comment OK")
     print(f"sha256    : {digest}")
     print(f"sha check : {'against SHA256SUMS.txt: OK' if sums_checked else 'no matching SHA256SUMS.txt entry (skipped)'}")
     print(f"version   : {version}  tag: {tag}  pub_date: {pub_date}")
