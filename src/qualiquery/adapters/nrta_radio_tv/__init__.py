@@ -326,7 +326,7 @@ class NrtaRadioTvAdapter(Adapter):
 
     async def lookup(self, ctx: LookupContext) -> list[LicenseDraft]:
         """索引型源不联网：查询由 ``core/indexer.lookup_index`` 负责。"""
-        raise SourceUnavailable("该源为索引型，请先刷新索引（qualiquery index nrta_radio_tv）")
+        raise SourceUnavailable("该源为索引型，请先刷新索引（qualiquery index --source nrta_radio_tv）")
 
     # ---- 内部 ----
     async def _list_roster_articles(

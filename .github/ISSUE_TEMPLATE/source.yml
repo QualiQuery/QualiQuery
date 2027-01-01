@@ -2,6 +2,10 @@ name: 新增数据源 / 口径
 description: 提议接入一个新的官方查询入口
 labels: ["source", "enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提供公开名录、公告或查询页。请只分享公开入口，删去 URL 中的会话参数和实际查询词。无需提交真实企业资料。
   - type: input
     id: official
     attributes:
@@ -12,7 +16,7 @@ body:
   - type: dropdown
     id: captcha
     attributes:
-      label: 验证码 / 反爬形态（实测过的填）
+      label: 访问时需要的验证（不清楚可选「不确定」）
       options:
         - 无验证码
         - 图像字符码
@@ -37,11 +41,10 @@ body:
   - type: textarea
     id: evidence
     attributes:
-      label: 实测证据
-      description: 请求/响应片段（脱敏）、状态码、返回条数级、是否可按企业名/证号检索
+      label: 需要核对什么
+      description: 描述使用场景、地区和资质类别。如已试用，说明可检索字段、名单截止日或数据更新频率。
       placeholder: |
-        GET https://example.gov.cn/api/search?name=x → 200 {"total": 12, "rows":[...]}
-        无验证码；按企业名模糊匹配；全国覆盖
+        希望按企业名称核对某省发放的许可证。网站每季度发布一次名录，包含企业名称、证号和有效期。
     validations:
       required: true
   - type: checkboxes

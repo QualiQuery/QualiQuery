@@ -52,7 +52,7 @@ class MiitIcpAdapter(Adapter):
         "单页最多 26 条；深翻页受服务端限制",
         "空结果不等于未备案：公示存在时间差",
     )
-    version = "1"
+    version = "2"
 
     @classmethod
     def default_params(cls) -> dict[str, Any]:
@@ -117,6 +117,15 @@ class MiitIcpAdapter(Adapter):
                     "_qualiquery_semantics": "unknown",
                 }]
 
+        if not is_black:
+            from qualiquery.adapters.pagination import page_info
+
+            params = data.get("params")
+            if not isinstance(params, dict) or not isinstance(rows, list):
+                raise ParseError("备案响应缺少分页对象或记录列表")
+            if not isinstance(params.get("list"), list) and not isinstance(params.get("records"), list):
+                raise ParseError("备案响应缺少记录列表")
+            ctx.pagination = page_info(params, len(rows), page_num or 1, page_size)
         return [self._to_draft(row, is_black, black_semantics) for row in rows]
 
     @staticmethod
@@ -128,11 +137,8 @@ class MiitIcpAdapter(Adapter):
         semantic = black_semantics or row.get("_qualiquery_semantics")
         if is_black and semantic == "not_listed":
             status = LicenseStatus.NOT_LISTED
-        elif is_black and semantic == "unknown":
-            status = LicenseStatus.UNKNOWN
-        elif is_black:
-            status = LicenseStatus.REVOKED
         else:
+            # 名单条目也没有给出备案被注销的结论，保留名单等级供复核。
             # ICP 备案**没有有效期**，源站也不返回「是否有效」。
             # 早先这里给 VALID，等于把「查到了」写成「现在有效」——专业尽调一眼就能挑出来。
             # 命中本身不等于有效：备案是长期记录，吊销/注销不在条目的字段里。
@@ -153,6 +159,7 @@ class MiitIcpAdapter(Adapter):
             license_no_raw=str(license_no or ""),
             scope=str(scope) if scope else None,
             status=status,
+            status_basis="source" if status == LicenseStatus.NOT_LISTED else "hit",
             issued_at=str(row.get("updateRecordTime")) if row.get("updateRecordTime") else None,
             authority="工业和信息化部 / 各省通信管理局",
             confidence=confidence,

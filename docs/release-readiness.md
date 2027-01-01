@@ -1,57 +1,68 @@
-# 发行前验收记录
+# 发行验收记录
 
-最后更新：2026-12-26 22:55（Asia/Shanghai）
-当前版本：**0.1.4**
+**2026-12-31 · 公开版 0.1.4 · 0.1.5 本地预览 · 尚未发布**
 
-## 已通过（本机实测，v0.1.4）
+## 已发布的 0.1.4
 
-| 项 | 结果 | 证据 |
+[发行说明](RELEASE-NOTES-0.1.4.md)记录了 2026-12-26 发布的 Windows 安装包、PyPI 包和 MCP Registry 条目。DSH 连接器使用 stdio。该版验证过 DSH 热加载，完整重启和其他客户端逐一安装仍需单独验证。
+
+本轮复核本地留存的 `QualiQuery_0.1.4_x64-setup.exe`，SHA256 与[校验和文件](../SHA256SUMS.txt)一致。用该安装包及已有更新签名在临时目录生成了直连和两个镜像的更新清单。签名校验历史见[更新文档](UPDATE.md)。这些结果只适用于该版产物。
+
+## 开发版 0.1.5 的本地检查
+
+2026-12-31 在 Windows 上将候选补丁应用到基于 `b8452ab` 的独立副本。Python 3.11 和 3.12 分别通过 **516 项**，3.11 语句覆盖率 **78.98%**。发布候选提交确定后须重新运行 CI，并记录提交号、执行结果和对应产物。
+
+| 检查 | 本轮结果 | 适用范围 |
 | --- | --- | --- |
-| 后端测试 | **437 passed**（`pytest -q`，约 48 s） | 2026-12-26 重跑；`tests/test_mcp_install.py` 86 项 + `tests/test_update_config.py` 12 项 |
-| Python lint | **All checks passed** | `ruff check src tests scripts/make-latest-json.py` |
-| 前端生产构建 | exit 0 | `pnpm --dir apps/web build`（`vue-tsc --noEmit && vite build`） |
-| 能力矩阵与代码一致 | ✅ 重新生成后与 `docs/CAPABILITY.md` 逐字节相同 | 9 部门 / 21 口径 / 22 渠道行；20/21 口径可用，20 自动、17 实时 |
-| Rust 桌面壳 | release 编译 / NSIS 打包通过 | updater 2.14.1 / process 2.4.0 |
-| 安装包 | **33,041,276 B / 31.51 MiB**，SHA256 `C5259D62…FBFE2` | `apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.4_x64-setup.exe`（2026-12-26 22:39） |
-| 更新包签名 | 文件签名 / trusted comment 验证通过；篡改 1 字节被拒 | 独立 Ed25519 校验：`FILE_SIGNATURE_OK` / `TRUSTED_COMMENT_SIGNATURE_OK` / `TAMPER_REJECTED_OK` |
-| SHA256SUMS | 与安装包、三个 updater 清单的 `sha256` 一致 | `SHA256SUMS.txt` + `dist/update/latest*.json` |
-| 打包后 sidecar | `/api/health` → `version=0.1.4, sources=12`；`/api/config` 的 `editable` 含 `update`，默认值正确；PUT 可改并可回读；非法 mirror → 400；`/` → 200 | 独立空 `QUALIQUERY_HOME` 冒烟（`.tmp/smoke_packaged_014.py`） |
-| updater 清单 | 3 个文件：`latest.json`、`latest-ghproxy-net.json`、`latest-gh-proxy-com.json`，指向 `v0.1.4` | `scripts/make-latest-json.py --version 0.1.4`，见 `docs/UPDATE.md` |
-| PyPI | **`qualiquery==0.1.4` 已发布**；wheel 241,497 B / sdist 283,042 B；`uvx --from "qualiquery[mcp]==0.1.4" qualiquery version` → 0.1.4 | `upload.pypi.org` 上传 exit 0；PyPI JSON 200；`uvx` 实跑 |
-| 自动更新源码 | `update` 配置分组 + Rust `desktop_update_*` 命令 + 设置页「更新」tab + 启动静默检查 | `src/qualiquery/core/config.py`、`apps/desktop/src-tauri/src/update.rs`、`apps/web/src/components/settings/UpdateSection.vue` |
-| MCP + Skill 接入源码 | `.agents/skills/qualiquery/SKILL.md`（Agent Skill）+ `qualiquery mcp-install`（9 客户端，JSON/TOML/DSH 连接器，备份/幂等/可撤销） | `src/qualiquery/mcp_install.py`、`src/qualiquery/main.py`、`tests/test_mcp_install.py` |
-| DSH 接入 | `--client dsh` 按 DSH `ConfigEditor.insert` 格式写 `- insert:` 内的 `mcp-server-qualiquery` 行到 profile `cordis.patch.yml`；不生成/安装插件 bundle；修复 0.1.3 直写顶层行被 Loader 忽略的 bug | 迁移真实 profile 后 `Config.listConfigs` 出现 `include:mcp-server-qualiquery`（schema），当前 DSH 会话实际出现 MCP server `qualiquery`；`tests/test_mcp_install.py` 86 项（共享 insert、legacy 迁移、卸载、多匹配拒绝） |
-| MCP Registry | **0.1.3 已发布**：workflow `51957397831` success；API 返回 `io.github.QualiQuery/qualiquery` 0.1.3，`status=active`/`isLatest=true`。0.1.4 由同一 workflow 重新提交 | `publish-mcp-registry.yml`；`registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery` |
-| MCP 既有契约 | `tests/test_mcp.py` **12 passed**；stdio 冒烟握手列出 5 个只读工具 | 2026-12-26 重跑；`scripts/mcp_smoke.py` |
-| Skill 被发现 | DSH 会话的 skill catalog 出现 `qualiquery`；`npx skills add ./ --skill qualiquery --list` 与远端 `npx skills add QualiQuery/QualiQuery --skill qualiquery --list` 都找到 1 个 | 本机运行（skills CLI 1.12.1） |
-| MCP 证据字段 | `quali_entity` 的 `records[]` 保留 `status_basis` / `related` / `match_kind` / `observed_at` / `confidence`，只剥 `payload` | `tests/test_mcp.py::test_quali_entity_runs_in_process` |
-| 安装器测试 | 9 客户端 user scope / supported project scope、DSH profile patch、dry-run、备份、幂等、损坏文件不覆盖、用户字段保留、symlink 防护、卸载、detect、CLI parser | `tests/test_mcp_install.py`（86 项） |
-| CI | push 后 GitHub Actions `ci` 通过（v0.1.1 run 51947060613；v0.1.2 run 51952657295；v0.1.3 run 51957377951 / docs run 51957586471） | v0.1.4 的 run 见 GitHub Actions |
+| Python 3.11 / 3.12、Ruff | 通过 | 依据 `uv.lock` 导出的哈希清单安装依赖，运行后端测试和离线适配器示例。测试未查询真实企业。 |
+| MCP | 通过 | 源码、新冻结的桌面后端、便携程序和 wheel 通过 stdio 初始化、五个工具枚举及机构目录调用。已安装的 wheel 在独立目录使用真实 CLI 启动，并完成 MCP HTTP 会话。 |
+| Web | 通过 | Vue 类型检查和生产构建通过。Chrome 验证了中英文断网演示、筛选、导出、打印布局、移动导航、合成数据回放、证据读取与同类证号状态互换。离线 HTML 在断网及禁用脚本的浏览器中仍能阅读和生成 PDF。速查和工作台另有独立模拟测试。 |
+| 含 Web 的 wheel | 通过 | `scripts/build_wheel.py` 在临时目录构建，逐文件校验 Web 资源与 Skill。独立 Python 3.11 环境通过依赖检查、stdio 握手、内置页面的 Chrome 查询和快照回放。在源码目录外启动 `qualiquery serve`，确认首页、演示、查询计划及 MCP HTTP 的五个工具均可用。 |
+| Windows 便携版 | 通过 | 全量解压后，在仅保留 Windows 系统路径的环境中读取 5 行虚构 XLSX，检查 Web、MCP 和退出。ZIP 内无用户配置和数据库。逐一比对便携包、wheel 与本地构建的 99 项 Web 文件。 |
+| Rust 桌面壳与 NSIS | 构建通过 | Windows MSVC、Cargo 1.100.1，独立目录重新编译 release 并生成未签名的 NSIS 预览。核对打包脚本内的 99 项 Web 资源和冻结后端。不含 MSI、安装和应用内升级测试。 |
+| Docker | 部分验证 | 离线导出锁定依赖成功，包含 MCP 与 XLSX 解析依赖。本机 Docker 服务未运行，镜像构建与启动待验。 |
 
-2026-12-23 的 v0.1.0 基线复跑为 **339 passed**；v0.1.1 为 **412 passed**；v0.1.2 为 **428 passed**；v0.1.3 为 **428 passed**；v0.1.4 为 **437 passed**（新增 12 项更新器 + 86 项 MCP 接入测试）。
+**公开名录抽查**。读取[广电总局公告](https://weihu.nrta.gov.cn/art/2026/1/5/art_35_72263.html)的 XLSX 附件，名录截至 2025-12-31。解析、入库、旧库副本迁移后均有 97 行。在独立本地索引按主体抽查一条，命中 1 条，已核验有效 0 条。快照保留名录截止日和采集时间。此次抽查只覆盖该附件，无法据此外推其他数据源可用率。
 
-## 外部评审（2026-12-21 / 22 交付，针对 0.1.0 基线）
+**快照对照**。先按同一查询词、解析主体和查询范围筛选，再列出最多 24 份其他快照。对照时按来源、类别和证号比较，缺证号时只比较分类汇总。主体待核、索引待刷新、未取全及失败的口径标为无法比较。回放读取规范化记录和原报告，原始字段按证据保留期另外保存。旧版本只存摘要的历史不能还原为快照。
 
-| 评审 | 文档 | 状态 |
-| --- | --- | --- |
-| 小白用户 | `docs/reviews/novice.md` | 已交付，P0 项已修 |
-| AI 应用开发者 | `docs/reviews/mcp-dx.md` | 已交付，修复见 CHANGELOG 0.1.0 |
-| 专业尽调用户 | `docs/reviews/professional.md` | 已交付；状态诚实化等已落地 |
-| 开源开发者 | `docs/reviews/developer.md` | 已交付；CI/打包/文档等已处理 |
+### 复查命令
 
-四份评审是**当时基线**的记录，不代表当前状态；以本页与 `docs/CAPABILITY.md` 为准。
+在独立源码副本、临时数据目录中执行，避免读写日常使用的缓存与配置。以下示例使用 PowerShell、Python 3.11、uv、Node.js 22 和 pnpm 9.15.4。
 
-## 未完成 / 风险（不要写成已完成）
+```powershell
+$env:QUALIQUERY_HOME = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))).FullName
+uv sync --locked --python 3.11 --extra dev --extra mcp --default-index https://pypi.org/simple
+uv run --no-sync python -m pytest -q --cov=qualiquery --cov-fail-under=60
+uv run --no-sync ruff check src tests examples scripts/mcp_smoke.py scripts/report_smoke.py scripts/build_wheel.py scripts/docker_smoke.py scripts/build_portable.py scripts/portable_server.py scripts/desktop_server.py scripts/bundle_ui.py scripts/workbench_smoke.py scripts/serve_smoke.py scripts/check_desktop_bundle.py
+uv run --no-sync python examples/adapter_demo.py
+uv run --no-sync python scripts/mcp_smoke.py
+pnpm --dir apps/web install --frozen-lockfile
+pnpm --dir apps/web build
+pnpm --dir apps/web demo:build
+python scripts/build_wheel.py
+uv sync --locked --no-install-project --extra browser --extra mcp --default-index https://pypi.org/simple
+uv pip install --no-deps dist/wheel/qualiquery-0.1.5-py3-none-any.whl
+uv run --no-sync python -I scripts/serve_smoke.py
+uv run --no-sync python -m playwright install chromium
+uv run --no-sync python scripts/workbench_smoke.py
+uv run --no-sync python scripts/report_smoke.py --packaged --demo apps/web/dist-demo/index.html
+```
 
-1. **安装包未在干净 Windows 虚拟机上做过安装 → 升级 → 卸载验收**。本机只验证产物、签名、打包后 sidecar 与 NSIS `/UPDATE` 文件替换；见 `docs/INSTALL-CHECKLIST.md`。
-2. **真实 Windows 客户端「应用内自动更新」未完成端到端验收**：
-   - 已通过：独立验签（`.exe.sig`）；updater 三清单/校验和/URL；在测试安装目录对 0.1.2 基线执行已发布 0.1.3 安装包 `/S /UPDATE` → rc 0，文件真实更新（server 25,001,343→30,734,883 B，desktop 时间戳/ uninstall 更新）。
-   - 未通过：应用 UI 的 检查→下载→调用 `update.install()`→自动重启。本机自动化工具会话/Explorer/计划任务启动任何 QualiQuery 桌面 exe（含 0.1.0 备份与 0.1.3 构建）都在 Tauri setup `Failed to setup app: 拒绝访问。 (os error 5)`；Explorer/CUA 还触发 Windows「无法验证发布者」。需要可在交互桌面正常启动的客户端会话与 Authenticode 签名后再补测。
-   - 工具会话中 `C:` 用户目录的静默安装/注册表写入未生效（安装到 `E:` 自定义目录 + 手填 HKCU Uninstall 记录模拟已安装）；因此默认路径安装的结果未在本轮验证。
-3. **安装包没有 Windows Authenticode 代码签名**：SmartScreen 会提示「未知发布者」；updater 的 minisign 签名只保证包来自本项目且未被改动。用户已提出「数字签名有空弄一下」，但需要受信任的 Authenticode 证书（目前无私钥/证书）；
-   自签名不会被 Windows 默认识别，不能解决 SmartScreen。本轮未做。
-4. **DSH 连接器**：0.1.4 的 `insert:` 包装已通过真实 profile + DSH 配置 watcher 热加载验证：`Config.listConfigs` 出现 `include:mcp-server-qualiquery`（schema），当前 DSH 会话实际出现 MCP server `qualiquery` 与 5 个 `quali_*` 工具。旧的 `...\QualiQuery\dsh-bundle\qualiquery-dsh` 插件目录不再使用、未自动删（已移到 `.tmp` 备份的旧安装目录含它）。未重启 DSH 验证是热加载而非完整重启。
-5. 没有在真实 Claude Code / Codex / Cursor / VS Code 等 GUI 里逐个点击安装按钮验收（配置写入、临时 HOME、stdio、PyPI/uvx 与 skill discovery 已验）。
-6. **软件著作权**未接入；**增值电信**需人工过码；药监、海关、专利三个口径需浏览器内核（安装包与 Docker 不内置）。Docker 镜像本轮未重建。真实政府站查询在 v0.1.3/0.1.4 未重跑；沿用 v0.1.0 时记录。
-7. **MCP Registry**：0.1.3 已发布成功（workflow 51957397831，API active/isLatest）；0.1.4 的 server.json/PyPI 0.1.4 已准备好并触发同一 workflow（发布状态以 Actions 与 API 为准）。
-8. 开发仓未提交路径多（含 `.tmp` 外的新文件）；发布仓提交/tag/push 的是面向用户的 alpha 变更；以发布仓 git log 为准。
+桌面开发环境已有 Rust 依赖缓存、Tauri 的 Windows 后端二进制与 Web 资源时，可在仓库根目录单独检查。若 MSVC 报临时文件写入失败，先确认 `TEMP` 与 `TMP` 指向可写目录。
+
+```powershell
+cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline --jobs 2
+uv run --no-sync python scripts/mcp_smoke.py --sidecar dist/qualiquery-server.exe
+```
+
+如需从源码试打本地 NSIS，先激活已安装项目与 desktop、mcp 依赖的虚拟环境，执行 `pwsh -File scripts/desktop-build.ps1 -UnsignedPreview -SkipPythonInstall -Bundles nsis`，再运行 `python scripts/check_desktop_bundle.py --preview`。预览产物独立写到 `dist/desktop-preview`，不生成更新签名。便携版另需 xlsx 依赖，构建步骤见[脚本说明](../scripts/README.md)。
+
+## 发布候选仍需验收
+
+- [ ] **版本与制品**。在同一候选提交核对 Python、Web、Tauri 和 Registry 版本。记录 CI 运行链接。用全新环境安装候选 wheel，验证 Skill、MCP 握手与缺依赖时的提示。
+- [ ] **桌面安装**。重新构建 MSI、NSIS 和冻结后端，核对 SHA256、NSIS 更新签名及三个清单的下载地址。按[干净 Windows 验收清单](INSTALL-CHECKLIST.md)替换成候选版文件名和校验和，实测安装、启动、升级、卸载。
+- [ ] **应用内更新**。从已安装的 0.1.4 在测试环境走完检查、下载、验签、安装、重启和版本回读。历史测试仅证明过旧版本安装器能替换文件。桌面自动化会话曾在 Tauri 初始化时报 Windows 错误 5，完整流程待交互式桌面验证。
+- [ ] **签名说明**。0.1.4 未做 Windows Authenticode 签名。候选版须单独核对发布者签名与系统提示。更新器的 minisign 签名只用于更新包校验。桌面发布工作流缺少更新签名密钥时会停止。
+- [ ] **真实客户端与镜像**。用独立配置验证 DSH 从 stdio 迁到 HTTP 后的首次连接、重启、端口变更与恢复。逐一核对对外推荐的客户端安装入口。构建 Docker 镜像并检查首页、健康接口和持久化。
+- [ ] **真实数据源**。在允许的公开入口小范围复核目标口径，记录时间、版本、缓存或快照状态、成功和失败原因。按[能力矩阵](CAPABILITY.md)披露地域限制、人工验证、未接入口径与浏览器依赖。虚构演示和离线测试均不能证明外部来源实时可用。

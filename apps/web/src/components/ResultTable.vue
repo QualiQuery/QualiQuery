@@ -47,6 +47,7 @@ const props = withDefaults(
     pageSize?: number
     total?: number
     serverPagination?: boolean
+    unknownTotal?: boolean
     emptyText?: string
     showSource?: boolean
     /** source_id → 展示名；缺省时回落到 sources store */
@@ -506,17 +507,17 @@ const pageCount = computed(() => Math.max(1, Math.ceil(totalCount.value / props.
         <template v-if="!serverPagination && totalCount > 0">
           第 {{ Math.min(page, pageCount) }} / {{ pageCount }} 页 ·
         </template>
-        共 {{ totalCount }} 条
+        {{ unknownTotal ? '本页 ' + rows.length + ' 条 · 总数未知' : '共 ' + totalCount + ' 条' }}
       </span>
       <div class="qq-toolbar-actions">
         <n-button size="tiny" quaternary :disabled="rows.length === 0" @click="copyAll">
           <template #icon>
             <app-icon :icon="CopyOutline" :size="14" />
           </template>
-          复制全部（TSV）
+          {{ serverPagination ? '复制本页（TSV）' : '复制全部（TSV）' }}
         </n-button>
         <n-button size="tiny" secondary :disabled="rows.length === 0" @click="exportCsv">
-          导出 CSV
+          {{ serverPagination ? '导出本页 CSV' : '导出 CSV' }}
         </n-button>
       </div>
     </div>
@@ -533,6 +534,21 @@ const pageCount = computed(() => Math.max(1, Math.ceil(totalCount.value / props.
         <span v-if="!group.specific" class="qq-group-generic qq-small qq-soft">通用视图</span>
       </div>
 
+      <div class="qq-compact-list">
+        <button v-for="(row, index) in group.rows" :key="row.key" class="qq-compact-row" type="button" @click="emit('inspect', row)">
+          <span class="qq-compact-title">
+            <strong>{{ row.licenseNo || group.label }}</strong>
+            <span>查看证据 →</span>
+          </span>
+          <span v-for="(column, i) in group.visible" :key="column.key" class="qq-compact-field">
+            <span>{{ column.label }}</span>
+            <span>{{ column.key === 'source_id' ? sourceLabelOf(row.sourceId) : group.cells[index][i].text }}</span>
+          </span>
+          <span v-if="group.showSourceColumn" class="qq-compact-field">
+            <span>来源</span><span>{{ sourceLabelOf(row.sourceId) }}{{ row.raw.stale ? ' · 索引待刷新' : row.cached ? ' · 缓存' : '' }}{{ row.raw.snapshot_as_of ? ' · 名录截至 ' + row.raw.snapshot_as_of : '' }}</span>
+          </span>
+        </button>
+      </div>
       <div class="qq-table-scroll">
         <table class="qq-table" :class="{ 'is-wide': group.wide }" :style="{ minWidth: `${tableWidth(group)}px` }">
           <colgroup>
@@ -581,7 +597,8 @@ const pageCount = computed(() => Math.max(1, Math.ceil(totalCount.value / props.
                   <n-tag size="tiny" :bordered="false" type="primary" :title="sourceLabelOf(row.sourceId)">
                     {{ sourceShortOf(row.sourceId) }}
                   </n-tag>
-                  <n-tag v-if="row.cached" size="tiny" :bordered="false" type="warning">缓存</n-tag>
+                  <n-tag v-if="row.raw.stale || row.cached" size="tiny" :bordered="false" type="warning">{{ row.raw.stale ? '待刷新' : '缓存' }}</n-tag>
+                  <small v-if="row.raw.snapshot_as_of">截至 {{ row.raw.snapshot_as_of }}</small>
                 </div>
               </td>
               <td class="qq-td-actions">
@@ -611,19 +628,26 @@ const pageCount = computed(() => Math.max(1, Math.ceil(totalCount.value / props.
       </div>
     </div>
 
-    <div v-if="rows.length > 0" class="qq-table-foot">
+    <div v-if="rows.length > 0 || (serverPagination && page > 1)" class="qq-table-foot">
       <span class="qq-small qq-soft">
-        共 {{ totalCount }} 条
+        {{ unknownTotal ? '本页 ' + rows.length + ' 条 · 总数未知' : '共 ' + totalCount + ' 条' }}
         <template v-if="!serverPagination && totalCount > 0">
           · 第 {{ Math.min(page, pageCount) }} / {{ pageCount }} 页
         </template>
       </span>
+      <div v-if="unknownTotal || !rows.length" class="qq-row">
+        <n-button size="small" :disabled="loading || page <= 1" @click="handlePage(page - 1)">上一页</n-button>
+        <span>第 {{ page }} 页</span>
+        <n-button size="small" :disabled="loading || page * pageSize >= totalCount" @click="handlePage(page + 1)">下一页</n-button>
+      </div>
       <n-pagination
+        v-else
         :page="page"
         :page-size="pageSize"
         :item-count="totalCount"
         :page-sizes="[10, 20, 50, 100]"
-        show-size-picker
+        :show-size-picker="available > 520"
+        :simple="available <= 520"
         :page-slot="7"
         @update:page="handlePage"
         @update:page-size="handlePageSize"
@@ -878,5 +902,32 @@ const pageCount = computed(() => Math.max(1, Math.ceil(totalCount.value / props.
 /* 选中文字时的背景别被行 hover 盖掉 */
 .qq-table :deep(.n-tag) {
   user-select: text;
+}
+.qq-compact-list { display: none; }
+@media screen {
+  .qq-result-table { container-type: inline-size; }
+  @container (max-width: 650px) {
+    .qq-table-scroll { display: none; }
+    .qq-compact-list { display: grid; gap: 10px; min-width: 0; }
+    .qq-compact-row {
+      display: grid;
+      gap: 5px;
+      text-align: left;
+      min-width: 0;
+      padding: 12px;
+      border: 1px solid var(--qq-border);
+      border-radius: var(--qq-radius-sm);
+      background: var(--qq-surface);
+      color: var(--qq-text);
+      font: inherit;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+    .qq-compact-title { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-bottom: 4px; }
+    .qq-compact-title span { color: var(--qq-primary); flex: none; }
+    .qq-compact-field { display: grid; grid-template-columns: minmax(68px, 25%) 1fr; gap: 10px; }
+    .qq-compact-field span:first-child { color: var(--qq-text-dim); }
+  }
 }
 </style>

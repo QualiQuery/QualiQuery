@@ -24,11 +24,11 @@ QualiQuery 把工信部、网信办、公安部、市场监管、药监、海关
 
 ## 首选工作流
 
-1. **一键全查**：直接调用 `quali_entity`，不要先启动或假定本地 HTTP 服务。
+1. **按主体查询**：直接调用 `quali_entity`，使用当前客户端已配置的传输方式。
    - `value` 放公司名、域名或 USCC；`kind` 可不填（自动识别），明确时填 `domain` / `entity_name` / `uscc`。
    - 默认 `timeout_ms=60000`；需要更完整结果可设至多 `180000`。`mode="force_refresh"` 只用于用户明确要求重查且接受更慢。
    - 只要一份可贴给用户的成品报告时用 `format="md"`；要自己筛选/转表格用默认 `format="json"`。
-   - `categories` 只在用户明确限定资质类别时传；可用类别先看 `quali_institutions` 或工具 schema，不要猜。
+   - 用户指定资质范围时传 `categories`，先从工具 schema 或 `quali_institutions` 确认类别。回答中说明 `filtered_categories` 和 `skipped`。域名可能需要额外的 ICP 主办单位解析，解析失败或存在多个候选时请用户提供企业全称。
 2. **只关心某一口径**：先 `quali_institutions` 取得准确的 `institution` / `channel`（不要猜 id，例如 `miit` / `icp_web`），再 `quali_query`（参数 `value, institution, channel`；`kind` 可选）。只查一类比全查快。
 3. **多家公司 × 同一组口径**：`quali_batch(values=[...], targets=["miit/icp_web", ...], concurrency<=6)`；最多 50 个主体 × 8 个口径。批量不做主体自动解析，也不跑全部口径。
 4. **解释覆盖或失败**：`quali_sources` 看各源/口径的 `caveats`、是否需要浏览器内核、是否快照索引；`quali_institutions` 看可用渠道与 id。
@@ -39,10 +39,10 @@ QualiQuery 把工信部、网信办、公安部、市场监管、药监、海关
 - **`ok=false` ≠ 没有资质。** 它是「没查成」（被拦截、超时、需人工过码、未接浏览器等）；先读 `error.kind` 与 `hint`。`parse_error` / `adapter_error` / `internal` 是工具或源站问题，不是无记录。
 - **`records_count=0` / 空 `records`** 是「本次没命中」，不等于「没有这个证」。先看该源的覆盖范围与缓存/索引是否为空。
 - **`status_basis`**：`source` = 源站字段；`expiry` = 按有效期推算；`hit` = 仅命中，**没有有效性依据**。只有 `status="valid"` 且有 `source`/`expiry` 依据（或汇总的 `valid_by_basis.verified`）才可称为「已核验有效」；`unknown` + `hit` 只能报「有记录」。
-- **`related=false`** 表示模糊匹配带回来的可能是别家主体，不要算在这家公司头上；报告里单列或注明。
+- **`related=false`** 表示无法确认归属，单列待核。`summary.total_records` 含待核记录，`summary.confirmed_records` 仅表示主体匹配，不代表证照有效。旧版本缺字段时逐条核对，不能把产品名匹配视作主体匹配。
 - **`skipped`** 是按设计未查询（如需人工输入 7 位验证码的增值电信实时查询），不是「没有」。**未接入的占位口径**（如软著）也不代表没有资质。
-- **`summary.conflicts`** 是不同渠道对同一证号的状态不一致；如实披露，不要擅自选一个当结论。
-- **`truncated` / `records_truncated`** 说明结果被截断了（默认每题每渠道最多 20 条），要告诉用户并说明如何取全。
+- **`summary.conflicts`** 提示同类证号有相互矛盾的状态依据。单列待核，不计入有效或注销数量。
+- **`partial` / `outcome="partial"`** 表示结果不完整。查看 `pagination`、`failed_paths` 和 `hint`，报告已取数量及已知缺口。`truncated` / `records_truncated` 也可能表示工具输出限长，不能将展示条数当作源站总数。
 - 记录里的 `source_id`、`source_url`/`source`、`observed_at`、`cached`（如有）是来源与时间依据；回答时注明「观测于 …，来自 …」，不要把观测时间说成实时。
 
 ## 错误处理
@@ -50,6 +50,7 @@ QualiQuery 把工信部、网信办、公安部、市场监管、药监、海关
 | `error.kind` | 怎么办 |
 | --- | --- |
 | `bad_request` | 按 `hint` 修 `value` / `institution` / `channel` / `categories`；id 不确定先看 `quali_institutions`。 |
+| `index_empty` | 本地没有可检索的索引。说明该项未核查，可提示用户按源运行 `qualiquery index --source 来源ID`。 |
 | `not_available` | 该口径当前不可用；查 `quali_institutions` 找同口径的可用渠道，不要猜 id 重试。 |
 | `captcha_required` | 不要循环重试；说明需真人在 Web 速查页完成，或改用免验证码的替代渠道（如 `miit/vatsc_batch` 发放名单）。 |
 | `blocked` / `unavailable` | 源站侧问题；可换 `source` 或稍后重试一次，不要读成「没有资质」。 |
@@ -62,7 +63,7 @@ QualiQuery 把工信部、网信办、公安部、市场监管、药监、海关
 
 1. **先给一句话结论**：查到哪些类别、共多少条，或「本次未命中」。
 2. 按机构/资质分组列：资质名称、证号、状态 + 状态依据、有效期（若有）、来源 URL、观测时间。不要编造缺失的证号/有效期/统一社会信用代码。
-3. **单列未取到与未查询**：区分「失败/未取到（附原因）」「查过但无记录」「按设计未查询」「未接入的占位口径」；不要把三者合并成「没有」。
+3. **单列未取到与未查询**：区分「失败/未取到（附原因）」「查过但无记录」「按设计未查询」「未接入的占位口径」；不要把这些情形合并成「没有」。
 4. 如果 `related=false` 或 `conflicts` 非空，要提醒。
 5. 结尾给边界声明：来自政府公开入口的观测结果，可能有延迟/改版；**不构成法律意见，查不到 ≠ 没有**。
 
@@ -71,8 +72,8 @@ QualiQuery 把工信部、网信办、公安部、市场监管、药监、海关
 - **只要公开数据**：不绕过登录/付费墙/实名，不接打码平台，不做数据转卖。
 - **药监 NMPA、海关、专利**三个口径需要浏览器内核（Playwright/Chromium）：源码环境装 `pip install -e ".[browser]"` 才可能查到；安装包与 Docker 不内置，调用会返回「未取到/环境不支持」，如实说明，不要说没有资质。
 - **增值电信实时查询**需要人工看图输入 7 位验证码；聚合默认跳过。可以改用同口径的发放名单渠道（`miit/vatsc_batch`，只含部级发证）。
-- **覆盖不均**：食品生产目前仅甘肃、食品经营仅重庆；广电名录仅在京中央单位；海关/广电为快照索引，索引空时需先跑 `qualiquery index`。以 `quali_sources` 返回的 `caveats` 为准。
-- 本地索引默认随用户数据目录；如果 `VTSC/海关/广电` 空结果且提示没有索引，告诉用户可运行 `qualiquery index`，不要断言无记录。
+- **覆盖不均**：食品生产目前仅甘肃、食品经营仅重庆；广电名录仅在京中央单位；海关/广电为快照索引，索引空时需先跑 `qualiquery index --source 来源ID`。以 `quali_sources` 返回的 `caveats` 为准。
+- 本地索引默认随用户数据目录；如果 `VATSC/海关/广电` 空结果且提示没有索引，告诉用户可运行 `qualiquery index`，不要断言无记录。
 - 不要展示或索要用户的验证码图片、配置密钥、凭据；不要输出内部异常堆栈当作用户结论。
 
 ## 常见问法与路由

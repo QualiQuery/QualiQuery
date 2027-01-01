@@ -1,11 +1,12 @@
 {
   "name": "qualiquery-web",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "description": "QualiQuery 前端 SPA：资质证照一站式聚合查询",
   "scripts": {
     "dev": "vite",
+    "demo:build": "node scripts/build-demo.mjs",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit"

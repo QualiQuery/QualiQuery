@@ -511,5 +511,5 @@ class CustomsCreditAdapter(Adapter):
         """索引型源不联网：查询由 ``core/indexer.lookup_index`` 负责。"""
         raise SourceUnavailable(
             "海关信用公示平台为索引型源（实时单查要过图形码 + 行为风控），"
-            "请先刷新索引（qualiquery index customs_credit）"
+            "请先刷新索引（qualiquery index --source customs_credit）"
         )

@@ -87,13 +87,13 @@ function openQuick(item: EntityMissingItem): void {
   <n-card size="small" class="qq-missing-card">
     <div class="qq-missing-head">
       <app-icon :icon="AlertCircleOutline" :size="15" tone="warning" />
-      <h3 class="qq-missing-title">未取到</h3>
+      <h3 class="qq-missing-title">覆盖与限制</h3>
       <span class="qq-missing-count">{{ items.length }} 项</span>
       <template v-if="failed.length || negatives.length">
         <span class="qq-missing-split">
-          <template v-if="failed.length">失败 {{ failed.length }}</template>
+          <template v-if="failed.length">未完成 {{ failed.length }}</template>
           <template v-if="failed.length && negatives.length"> · </template>
-          <template v-if="negatives.length">应答但无记录 {{ negatives.length }}</template>
+          <template v-if="negatives.length">未命中或未列入 {{ negatives.length }}</template>
         </span>
       </template>
       <button
@@ -115,7 +115,7 @@ function openQuick(item: EntityMissingItem): void {
     </div>
 
     <p class="qq-missing-lede">
-      被拦 / 失败的口径不代表该主体没有这类资质；「应答但无记录」是查过了没有，属于负证据。
+      请核对数据覆盖地区、快照时间与查询条件。未命中不能证明主体没有资质。
       <template v-if="!expanded">（已收起，点「展开明细」看每一条）</template>
     </p>
 
@@ -128,7 +128,7 @@ function openQuick(item: EntityMissingItem): void {
             <span class="qq-missing-dot">·</span>
             <span class="qq-missing-channel">{{ item.channel }}</span>
             <n-tag size="tiny" :bordered="false" :type="errorKindMeta(item.kind).tone">
-              {{ errorKindMeta(item.kind).label }}
+              {{ ['partial', 'index_empty'].includes(item.kind) ? item.label : errorKindMeta(item.kind).label }}
             </n-tag>
             <span class="qq-missing-kind qq-mono">{{ item.kind }}</span>
             <button v-if="quickTarget(item)" type="button" class="qq-missing-link" @click="openQuick(item)">
@@ -137,24 +137,25 @@ function openQuick(item: EntityMissingItem): void {
             </button>
           </div>
           <p class="qq-missing-msg">{{ item.message }}</p>
-          <p class="qq-missing-hint">
+          <p v-if="!['partial', 'index_empty'].includes(item.kind) && !item.message.includes(errorKindMeta(item.kind).hint)" class="qq-missing-hint">
             <app-icon :icon="BulbOutline" :size="12" tone="soft" />
             <span>{{ errorKindMeta(item.kind).hint }}</span>
           </p>
         </li>
       </ul>
 
-      <!-- 负证据合并成一条：十几个口径的「查过了没有」是一句结论，不是十几张卡 -->
       <div v-if="negatives.length" class="qq-missing-negative">
         <div class="qq-missing-negative-head">
           <app-icon :icon="ShieldCheckmarkOutline" :size="13" tone="info" />
-          <b>{{ negatives.length }} 个口径应答了，但没有记录</b>
-          <span class="qq-small qq-soft">这是负证据：源站查过了、该主体不在名单里，不是查询失败</span>
+          <b>{{ negatives.length }} 项未命中或明确未列入</b>
         </div>
-        <ul class="qq-missing-chips">
-          <li v-for="item in negatives" :key="item.key" class="qq-missing-chip">
-            {{ item.institution }} · {{ item.channel }}
-            <span v-if="item.notListed" class="qq-missing-chip-note">未列入</span>
+        <ul class="qq-missing-list">
+          <li v-for="item in negatives" :key="item.key" class="qq-missing-item">
+            <div class="qq-missing-row">
+              <strong>{{ item.institution }} · {{ item.channel }}</strong>
+              <n-tag size="tiny" :bordered="false" type="info">{{ item.label }}</n-tag>
+            </div>
+            <p v-if="item.message !== item.label" class="qq-missing-msg">{{ item.message }}</p>
           </li>
         </ul>
       </div>

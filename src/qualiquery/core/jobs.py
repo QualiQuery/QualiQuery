@@ -11,6 +11,7 @@ DB 即队列（DESIGN D6）：没有 Redis/Celery，进程内 asyncio worker + �
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -23,12 +24,14 @@ from qualiquery.adapters.registry import get_adapter
 from qualiquery.captcha.base import CaptchaKind
 from qualiquery.core import cache
 from qualiquery.core.config import config
-from qualiquery.core.db import session_scope
+from qualiquery.core.db import add_history, session_scope
 from qualiquery.core.events import events
 from qualiquery.core.health import apply_call
-from qualiquery.core.models import Job, LicenseRecord, Observation, QueryHistory
+from qualiquery.core.models import Job, LicenseRecord, Observation
 from qualiquery.core.normalize import Target, parse_target
 from qualiquery.core.ratelimit import limiter
+from qualiquery.core.service import cache_page, cached_page, draft_to_dict, result_metadata
+from qualiquery.core.timeutil import iso_now, observation_time
 from qualiquery.net.evidence import save_raw
 from qualiquery.net.factory import make_transport
 from qualiquery.net.transport import TransportError
@@ -40,26 +43,13 @@ def new_id(prefix: str = "j") -> str:
     return f"{prefix}_{uuid.uuid4().hex[:16]}"
 
 
-def _draft_to_cached(draft: LicenseDraft) -> dict[str, Any]:
-    return {
-        "category": str(draft.category),
-        "license_no": draft.license_no_raw,
-        "scope": draft.scope,
-        "status": str(draft.status),
-        "issued_at": draft.issued_at,
-        "expires_at": draft.expires_at,
-        "authority": draft.authority,
-        "confidence": draft.confidence,
-        "payload": draft.payload,
-    }
-
-
 def _draft_from_cached(item: dict[str, Any]) -> LicenseDraft:
     return LicenseDraft(
         category=item.get("category", ""),
         license_no_raw=item.get("license_no", "") or "",
         scope=item.get("scope"),
-        status=item.get("status", "valid"),
+        status=item.get("status", "unknown"),
+        status_basis=item.get("status_basis", "hit"),
         issued_at=item.get("issued_at"),
         expires_at=item.get("expires_at"),
         authority=item.get("authority"),
@@ -127,7 +117,7 @@ class JobManager:
         # This gate is shared by every job in the process. A per-job semaphore
         # allowed N concurrent jobs to multiply the configured global limit.
         limiter.configure_global(config.system.global_concurrency)
-        drafts: list[tuple[str, LicenseDraft, str | None]] = []
+        drafts: list[tuple[str, LicenseDraft, str | None, datetime]] = []
 
         async def run_one(source_id: str) -> None:
             adapter = get_adapter(source_id)
@@ -136,15 +126,20 @@ class JobManager:
                 return
 
             effective_params = {**adapter.default_params(), **params}
-            cache_key = cache.make_key(source_id, target.normalized, effective_params)
+            cache_key = cache.make_key(source_id, target.normalized, effective_params, kind=target.kind)
+            hit = None
             if mode != "force_refresh":
-                hit = await cache.get(cache_key, adapter.ttl_days)
-                if hit is not None:
-                    cached_drafts = [_draft_from_cached(item) for item in hit.get("records", [])]
-                    for draft in cached_drafts:
-                        drafts.append((source_id, draft, None))
+                hit = await cache.get(cache_key, adapter.ttl_days, kind=target.kind)
+                page = cached_page(hit, source_id, effective_params, cache_only=mode == "cache_only") if hit else None
+                if page is not None:
+                    rows, meta = page
+                    original_id = rows[0].get("observation_id") if rows else None
+                    for row in rows:
+                        observed = observation_time(row.get("observed_at")) or observation_time(hit.get("_cached_at"))
+                        drafts.append((source_id, _draft_from_cached(row), row.get("observation_id"), observed))
                     await self._mark_source(
-                        job_id, source_id, state="ok", ms=0, records=len(cached_drafts), cached=True
+                        job_id, source_id, state="ok", ms=0, records=len(rows), cached=True,
+                        cached_at=hit.get("_cached_at"), observation_id=original_id, **meta,
                     )
                     return
                 if mode == "cache_only":
@@ -169,17 +164,20 @@ class JobManager:
                 )
                 async with limiter.query_lease():
                     records = await adapter.lookup(ctx)
-                # 空结果不落缓存（理由同 routes_quick）：负结果不该被 TTL 固化
-                if records:
-                    await cache.put(
-                        cache_key, source_id, {"records": [_draft_to_cached(d) for d in records]}
-                    )
-                observation_id = await self._save_observation(job_id, source_id, adapter, target, records)
-                for draft in records:
-                    drafts.append((source_id, draft, observation_id))
+                observed_at = iso_now()
+                rows = [draft_to_dict(d, source_id, cached=False, observed_at=observed_at) for d in records]
+                meta = result_metadata(rows, ctx.pagination, ctx.failed_paths)
+                observation_id = await self._save_observation(job_id, source_id, adapter, target, rows, observed_at)
+                for row in rows:
+                    row["observation_id"] = observation_id
+                await cache_page(cache_key, source_id, ctx, rows, replace=mode == "force_refresh" or hit is not None)
+                for draft, row in zip(records, rows, strict=True):
+                    draft.status = row["status"]
+                    draft.status_basis = row["status_basis"]
+                    drafts.append((source_id, draft, observation_id, datetime.fromisoformat(observed_at)))
                 elapsed = int((datetime.now(UTC) - started).total_seconds() * 1000)
                 await self._mark_source(
-                    job_id, source_id, state="ok", ms=elapsed, records=len(records), observation_id=observation_id
+                    job_id, source_id, state="ok", ms=elapsed, records=len(records), observation_id=observation_id, **meta
                 )
             except TransportError as exc:
                 await self._mark_source(job_id, source_id, state="failed", error=exc.as_dict())
@@ -199,7 +197,7 @@ class JobManager:
 
         if drafts:
             async with session_scope() as session:
-                for source_id, draft, observation_id in drafts:
+                for source_id, draft, observation_id, observed_at in drafts:
                     session.add(
                         LicenseRecord(
                             id=new_id("r"),
@@ -210,11 +208,13 @@ class JobManager:
                             license_no_normalized=draft.license_no_normalized,
                             scope=draft.scope,
                             status=str(draft.status),
+                            status_basis=draft.status_basis,
                             issued_at=draft.issued_at,
                             expires_at=draft.expires_at,
                             authority=draft.authority,
                             source_id=source_id,
                             observation_id=observation_id,
+                            observed_at=observed_at,
                             confidence=draft.confidence,
                             cached=draft.cached,
                             payload=draft.payload,
@@ -226,7 +226,7 @@ class JobManager:
             if job is None:
                 return
             states = [v.get("state") for v in (job.per_source or {}).values()]
-            if all(s == "ok" for s in states):
+            if all(s == "ok" for s in states) and not any(v.get("partial") for v in job.per_source.values()):
                 final = "done"
             elif any(s == "ok" for s in states):
                 final = "partial"
@@ -236,19 +236,16 @@ class JobManager:
             job.count = len(drafts)
             job.finished_at = datetime.now(UTC)
             if drafts and config.history.save_query_history:
-                session.add(
-                    QueryHistory(
-                        type="aggregate",
-                        keyword=target.value,
-                        result_count=len(drafts),
-                        payload={"sources": source_ids, "job_id": job_id, "state": final},
-                    )
+                await add_history(
+                    session, type_="aggregate", keyword=target.value, count=len(drafts),
+                    payload={"sources": source_ids, "job_id": job_id, "state": final},
                 )
         events.publish(job_id, "done", {"job_id": job_id, "state": final, "records": len(drafts)})
 
     # ---- 落证据 ----
     async def _save_observation(
-        self, job_id: str, source_id: str, adapter: Adapter, target: Target, records: list[LicenseDraft]
+        self, job_id: str, source_id: str, adapter: Adapter, target: Target,
+        rows: list[dict[str, Any]], observed_at: str,
     ) -> str:
         """把本次查询的结构化结果留痕。原始 payload 一并 gzip 落盘（DESIGN §7）。"""
         import ujson
@@ -257,10 +254,13 @@ class JobManager:
         summary = {
             "target": target.value,
             "kind": str(target.kind),
-            "records": len(records),
-            "categories": sorted({str(r.category) for r in records}),
+            "records": len(rows),
+            "categories": sorted({r["category"] for r in rows}),
+            "evidence_kind": "extracted_payloads",
+            "status_basis": [r["status_basis"] for r in rows],
+            "cached": False,
         }
-        raw = ujson.dumps([r.payload for r in records], ensure_ascii=False).encode()
+        raw = ujson.dumps([r["payload"] for r in rows], ensure_ascii=False).encode()
         ref = save_raw(raw, prefix=source_id)
         async with session_scope() as session:
             session.add(
@@ -270,8 +270,9 @@ class JobManager:
                     source_id=source_id,
                     adapter_version=getattr(adapter, "version", "1"),
                     solver_version="slider:1" if getattr(adapter, "captcha_kind", None) is CaptchaKind.SLIDER_GAP else None,
-                    request_digest=ujson.dumps(summary, sort_keys=True)[:64],
-                    http_status=200,
+                    observed_at=datetime.fromisoformat(observed_at),
+                    request_digest=hashlib.sha256(f"{source_id}|{target.kind}|{target.normalized}".encode()).hexdigest(),
+                    http_status=0,  # 这里保存的是提取后的字段，没有单一 HTTP 状态。
                     response_sha256=ref.sha256,
                     response_ref=ref.path,
                     response_bytes=ref.size,

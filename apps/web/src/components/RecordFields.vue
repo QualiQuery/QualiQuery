@@ -9,7 +9,7 @@ import type { LicenseRecordWithRaw } from '@/api/types'
 import { useSchemaStore } from '@/stores/schema'
 import { useSourcesStore } from '@/stores/sources'
 import { formatDateTime } from '@/utils/datetime'
-import { copyText, recordStatusTone, statusText } from '@/utils/format'
+import { copyText, recordStatusTone, statusText, supportedStatus } from '@/utils/format'
 import { recordFieldRows } from '@/utils/resultColumns'
 import { toTsv } from '@/utils/export'
 
@@ -48,8 +48,8 @@ const rows = computed(() => recordFieldRows(props.record))
  */
 const statusLabel = computed(() => {
   const enumMap = schema.categoryFor(props.record.category)?.status_enum
-  const mapped = enumMap?.[String(props.record.status)]
-  return mapped || statusText(props.record.status)
+  const status = supportedStatus(props.record)
+  return enumMap?.[status] || statusText(status)
 })
 
 async function copyValue(text: string): Promise<void> {
@@ -73,11 +73,13 @@ async function copyAll(): Promise<void> {
     <div v-if="summary" class="qq-rf-summary">
       <div class="qq-row" style="gap: 8px; flex-wrap: wrap">
         <n-tag size="small" :bordered="false" type="primary">{{ categoryLabel }}</n-tag>
-        <n-tag size="small" :bordered="false" :type="recordStatusTone(record.status)">
+        <n-tag size="small" :bordered="false" :type="recordStatusTone(supportedStatus(record))">
           {{ statusLabel }}
         </n-tag>
         <n-tag size="small" :bordered="false">来源：{{ sourceLabel }}</n-tag>
-        <n-tag v-if="record.cached" size="small" :bordered="false" type="warning">缓存记录</n-tag>
+        <n-tag v-if="record.snapshot_as_of" size="small" :bordered="false">名录截至 {{ record.snapshot_as_of }}</n-tag>
+        <n-tag v-if="record.stale" size="small" :bordered="false" type="warning">索引待刷新</n-tag>
+        <n-tag v-else-if="record.cached" size="small" :bordered="false" type="warning">缓存记录</n-tag>
         <n-tag v-if="record.confidence !== undefined" size="small" :bordered="false">
           证据 {{ record.confidence.toFixed(2) }}
         </n-tag>

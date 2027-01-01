@@ -22,7 +22,13 @@ declare module 'vue-router' {
  * `/quick`，避免用户收藏失效。
  */
 const routes: RouteRecordRaw[] = [
-   {
+  {
+    path: '/demo',
+    name: 'demo',
+    component: () => import('@/pages/DemoPage.vue'),
+    meta: { title: '离线示例 · Offline demo', public: true },
+  },
+  {
     path: '/login',
     name: 'login',
     component: () => import('@/pages/LoginPage.vue'),
@@ -112,6 +118,11 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  // 演示只挂载虚构的本地报告，不能借 demo 参数打开实际查询页。
+  if (to.name === 'demo') return true
+  if (to.name === 'entity-lookup' && to.query.demo === '1') {
+    return { name: 'demo', query: { demo: '1', lang: to.query.lang === 'en' ? 'en' : undefined } }
+  }
   const auth = useAuthStore()
 
   if (to.meta.public) {

@@ -9,6 +9,7 @@ pytest 全绿也发现不了，只有安装/打包时才炸。这个仓库已经
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,8 @@ SKIP_DIRS = {
     "data",
     "target",
     "dist",
+    "dist-demo",
+    "build",
     "web-dist",
     ".pytest_cache",
     ".ruff_cache",
@@ -47,20 +50,21 @@ EXTENSIONS = {
 }
 
 
-def _candidates() -> list[Path]:
+def _candidates(root: Path = ROOT) -> list[Path]:
     out: list[Path] = []
-    for path in ROOT.rglob("*"):
-        if not path.is_file():
-            continue
-        if any(part in SKIP_DIRS for part in path.parts):
-            continue
-        # 任何以 tmp 开头的目录都是本地产物（tmp_ref / tmp_build / tmp_verify…）
-        if any(part.startswith("tmp") for part in path.parts):
-            continue
-        if path.suffix.lower() not in EXTENSIONS:
-            continue
-        out.append(path)
+    for folder, dirs, files in os.walk(root):
+        # 不进入临时构建目录。仓库本身位于 /tmp 时仍应检查源码。
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith((".tmp", "tmp_", "pip-build-"))]
+        out.extend(Path(folder) / name for name in files if Path(name).suffix.lower() in EXTENSIONS)
     return out
+
+
+def test_scan_in_temporary_checkout(tmp_path):
+    for folder in ("src", ".tmp", "apps/web/dist", "apps/web/node_modules"):
+        path = tmp_path / folder / "file.ts"
+        path.parent.mkdir(parents=True)
+        path.write_text("test", encoding="utf-8")
+    assert _candidates(tmp_path) == [tmp_path / "src/file.ts"]
 
 
 def test_no_bom_in_text_files():

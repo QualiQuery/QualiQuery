@@ -2,11 +2,25 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
+from pathlib import Path
 
 import uvicorn
+from bundle_ui import has_web_dist
 
-from qualiquery.main import app
+
+def resolve_desktop_ui() -> Path:
+    """Resolve both the mapped bundle location and Tauri's legacy ../web-dist layout."""
+    base = Path(sys.executable).resolve().parent
+    configured = os.environ.get("QUALIQUERY_WEB_DIST")
+    candidates = [base / "web-dist", base / "_up_" / "web-dist"]
+    if configured:
+        candidates.insert(0, Path(configured))
+    for dist in candidates:
+        if has_web_dist(dist):
+            return dist.resolve()
+    raise FileNotFoundError("找不到完整的桌面前端，请重新安装。已检查 " + "、".join(map(str, candidates)))
 
 
 def main() -> None:
@@ -24,6 +38,10 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=17823)
     args = parser.parse_args()
+    if getattr(sys, "frozen", False):
+        os.environ["QUALIQUERY_WEB_DIST"] = str(resolve_desktop_ui())
+    from qualiquery.main import app
+
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 

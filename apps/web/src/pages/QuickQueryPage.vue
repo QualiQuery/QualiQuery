@@ -44,7 +44,7 @@ import { useSchemaStore } from '@/stores/schema'
 import { useSourcesStore } from '@/stores/sources'
 import { defaultSourceOf, resolveChannelSources, sourceModeTags } from '@/utils/channels'
 import { toIcpRows, type IcpRowView } from '@/utils/icp'
-import { errorKindMeta } from '@/utils/errors'
+import { errorKindMeta, incomplete } from '@/utils/errors'
 
 /**
  * `/quick/:institutionId` 单条速查页。
@@ -222,6 +222,18 @@ const progressText = computed(() =>
 const records = computed<LicenseRecordWithRaw[]>(() => response.value?.records ?? [])
 const rows = computed<IcpRowView[]>(() => toIcpRows(records.value))
 const ok = computed(() => response.value?.ok === true)
+const partial = computed(() => incomplete(response.value))
+const indexed = computed(() => sources.byId[selectedSource.value?.id ?? '']?.channel === 'index')
+const hint = computed(() => {
+  const result = response.value
+  if (!result) return ''
+  if (partial.value) return result.hint || '部分列表或分页未取全，请核对来源。'
+  if (result.outcome === 'not_listed') return result.hint || '本次观测未列入该名单。'
+  if (records.value.length) return ''
+  if (page.value > 1) return '本页没有记录，请返回前一页核对。'
+  if (result.outcome === 'snapshot_miss') return result.hint || '历史快照中未查到记录，覆盖范围有限。'
+  return result.cached ? '缓存中未查到记录，可刷新来源后复核。' : '本次未查到记录，不能据此判断该主体没有资质。'
+})
 const hasResult = computed(() => response.value !== null)
 
 const sourceLabel = computed(() => {
@@ -243,10 +255,12 @@ const elapsedLabel = computed(() => {
 })
 
 /** 后端没给 total 时：满页即认为还有下一页，让分页器至少能往后翻 */
+const unknownTotal = computed(() => typeof (response.value?.pagination?.total ?? response.value?.total) !== 'number' ||
+  Boolean(response.value?.pagination?.inconsistent || response.value?.pagination?.unknown_total))
 const total = computed(() => {
   if (!ok.value) return 0
-  const explicit = response.value?.total
-  if (typeof explicit === 'number') return explicit
+  const explicit = response.value?.pagination?.total ?? response.value?.total
+  if (!unknownTotal.value && typeof explicit === 'number') return explicit
   const got = records.value.length
   const hasMore = got > 0 && got === pageSize.value
   return (page.value - 1) * pageSize.value + got + (hasMore ? 1 : 0)
@@ -256,7 +270,7 @@ const total = computed(() => {
 const caveats = computed(() => channel.value?.caveats ?? [])
 
 function quickErrorMeta(kind: string | undefined) {
-  if (kind === 'unavailable') {
+  if (kind === 'unavailable' || kind === 'not_available') {
     return { label: '口径未接入', hint: '该查询口径还没有接入数据源，可先到「数据源」页看已接入的源。', tone: 'warning' as const }
   }
   if (kind === 'bad_request') {
@@ -324,6 +338,7 @@ async function submit(targetPage = 1): Promise<void> {
   if (loading.value) return
 
   // 新一轮查询：上一轮的验证码会话作废（可能换了关键词，也可能换了渠道）
+  const request = ++requestId
   resetCaptcha()
   page.value = targetPage
   loading.value = true
@@ -341,17 +356,20 @@ async function submit(targetPage = 1): Promise<void> {
       // 三级架构：选中的源随请求带走；后端不认识就忽略（兼容老后端）
       source: selectedSource.value?.id,
     })
-    handleResult(result)
+    if (request === requestId) handleResult(result)
   } catch (cause) {
+    if (request !== requestId) return
     // 传输层失败（超时 / 后端不可达）也归一到同一个错误展示位
     error.value = {
       kind: cause instanceof ApiError && cause.isNetworkError ? 'timeout' : 'parse_error',
       message: cause instanceof Error ? cause.message : '请求源站失败',
     }
   } finally {
-    loading.value = false
-    elapsedMs.value = Date.now() - startedAt.value
-    stopTimer()
+    if (request === requestId) {
+      loading.value = false
+      elapsedMs.value = Date.now() - startedAt.value
+      stopTimer()
+    }
   }
 }
 
@@ -370,6 +388,7 @@ async function submitCaptcha(): Promise<void> {
     return
   }
 
+  const request = ++requestId
   captchaSubmitting.value = true
   loading.value = true
   captchaNotice.value = null
@@ -381,22 +400,25 @@ async function submitCaptcha(): Promise<void> {
       value: keyword,
       ticket: session.ticket,
       code,
-      pageNum: 1,
+      pageNum: page.value,
       pageSize: pageSize.value,
       mode: forceRefresh.value ? 'force_refresh' : 'auto',
       source: selectedSource.value?.id,
     })
-    handleResult(result)
+    if (request === requestId) handleResult(result)
   } catch (cause) {
+    if (request !== requestId) return
     error.value = {
       kind: cause instanceof ApiError && cause.isNetworkError ? 'timeout' : 'parse_error',
       message: cause instanceof Error ? cause.message : '提交验证码失败',
     }
   } finally {
-    captchaSubmitting.value = false
-    loading.value = false
-    elapsedMs.value = Date.now() - startedAt.value
-    stopTimer()
+    if (request === requestId) captchaSubmitting.value = false
+    if (request === requestId) {
+      loading.value = false
+      elapsedMs.value = Date.now() - startedAt.value
+      stopTimer()
+    }
   }
 }
 
@@ -409,7 +431,7 @@ function refreshCaptcha(): void {
 
 function openRaw(record: LicenseRecordWithRaw | null = null): void {
   rawRecord.value = record
-  rawScope.value = record ? 'record' : response.value?.raw !== undefined ? 'raw' : 'record'
+  rawScope.value = record ? 'record' : response.value?.raw != null ? 'raw' : 'record'
   rawShow.value = true
 }
 
@@ -433,6 +455,7 @@ function goConsole(): void {
       value: value.value.trim(),
       institution: props.institutionId,
       channel: channelId.value,
+      source: selectedSource.value?.id,
     },
   })
 }
@@ -490,18 +513,22 @@ watch(
   },
 )
 
-// 换口径 = 换源：旧 ticket 一定是废的，直接清掉
-watch(channelId, (next, previous) => {
-  if (previous && next !== previous) {
-    resetCaptcha()
-    syncSource()
-  }
-})
+let requestId = 0
+watch([value, channelId, sourceId, () => props.institutionId], () => {
+  ++requestId
+  stopTimer()
+  loading.value = false
+  captchaSubmitting.value = false
+  resetCaptcha()
+  response.value = null
+  error.value = null
+  rawRecord.value = null
+  rawShow.value = false
+  page.value = 1
+}, { flush: 'sync' })
 
-// 换数据源同理：验证码会话跟着口径走，切源就作废
-watch(sourceId, (next, previous) => {
-  if (previous && next !== previous) resetCaptcha()
-})
+watch(channelId, syncSource)
+watch(institution, (current) => { if (current) initChannel() })
 
 onMounted(async () => {
   window.addEventListener('keydown', onGlobalKeydown)
@@ -510,15 +537,13 @@ onMounted(async () => {
   void schema.ensureLoaded()
   await institutions.ensureLoaded()
   initChannel()
-  // 支持可分享的查询链接：/quick/:institutionId?value=baidu.com 直接出结果
+  // 历史导航或打开分享链接只预填，显式点击后才请求外部数据。
   const preset = typeof route.query.value === 'string' ? route.query.value.trim() : ''
-  if (preset) {
-    value.value = preset
-    await submit()
-  }
+  if (preset) value.value = preset
 })
 
 onBeforeUnmount(() => {
+  ++requestId
   window.removeEventListener('keydown', onGlobalKeydown)
   stopTimer()
   stopCaptchaTimer()
@@ -538,7 +563,9 @@ onBeforeUnmount(() => {
     <n-card v-if="!institution" size="small">
       <div class="qq-missing">
         <app-icon :icon="WarningOutline" :size="20" tone="warning" />
-        <div class="qq-missing-title">没有找到机构「{{ institutionId }}」</div>
+        <div v-if="institutions.loading" class="qq-missing-title">正在读取机构目录…</div>
+        <div v-else-if="institutions.error" class="qq-missing-title">{{ institutions.error }}</div>
+        <div v-else class="qq-missing-title">没有找到机构「{{ institutionId }}」</div>
         <p class="qq-small qq-soft">
           机构目录来自 GET /api/institutions；如果后端刚加了机构，刷新一次即可。
         </p>
@@ -557,7 +584,7 @@ onBeforeUnmount(() => {
             <span class="qq-quick-short qq-soft">{{ institution.short }}</span>
             <span v-if="!institution.available" class="qq-muted-badge">未接入</span>
           </div>
-          <p>{{ institution.desc }}。输入一条关键词，直接取源站的当前答复 —— 单条、同步、立刻出结果。</p>
+          <p>{{ institution.desc }}。选择查询口径和数据源后，输入关键词进行单条查询。</p>
         </div>
         <button type="button" class="qq-console-link" @click="goConsole">
           <app-icon :icon="GridOutline" :size="14" />
@@ -683,12 +710,12 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="qq-cache-row">
-          <label class="qq-cache-toggle">
+          <label v-if="!indexed" class="qq-cache-toggle">
             <n-switch v-model:value="forceRefresh" size="small" :disabled="loading" />
             <span class="qq-small">跳过缓存，强制回源</span>
           </label>
           <span class="qq-cache-hint qq-small qq-soft">
-            {{ forceRefresh ? '本次一定打源站，耗时通常 8–40 秒' : '默认先看缓存，命中时 0 秒返回' }}
+            {{ indexed ? '仅检索本地索引，覆盖范围取决于最近一次更新。' : forceRefresh ? '下次查询将跳过缓存。' : '默认优先读取缓存。' }}
           </span>
         </div>
 
@@ -795,12 +822,12 @@ onBeforeUnmount(() => {
             </span>
             <span v-if="!showSourcePicker && channel" class="qq-result-tag">渠道：{{ channel.label }}</span>
             <span class="qq-result-tag" :class="{ 'is-accent': response?.cached }">
-              {{ response?.cached ? '缓存命中' : '实时' }}
+              {{ indexed ? '本地索引' : response?.cached ? '缓存' : '本次请求' }}
             </span>
             <span class="qq-small qq-soft">{{ records.length }} 条</span>
           </div>
           <div class="qq-row" style="gap: 8px">
-            <n-button size="small" secondary @click="openRaw(null)">
+            <n-button v-if="records.length || response?.raw != null" size="small" secondary @click="openRaw(null)">
               <template #icon>
                 <app-icon :icon="LayersOutline" :size="15" />
               </template>
@@ -815,7 +842,11 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <n-card size="small">
+        <n-alert v-if="hint" :type="partial ? 'warning' : 'info'" :show-icon="false">
+          <strong v-if="partial">结果不完整 · </strong>{{ hint }}
+          <div v-if="caveats.length">{{ caveats.join('；') }}</div>
+        </n-alert>
+        <n-card v-if="records.length || page > 1" size="small">
           <result-table
             :rows="rows"
             :loading="loading"
@@ -823,17 +854,15 @@ onBeforeUnmount(() => {
             :page="page"
             :page-size="pageSize"
             :total="total"
+            :unknown-total="unknownTotal"
             :subject="value.trim()"
-            empty-text="本次查询没有命中记录"
+            empty-text="本页无可展示记录"
             @update:page="handlePage"
             @update:page-size="handlePageSize"
             @inspect="handleRowClick"
           />
         </n-card>
 
-        <n-alert v-if="records.length === 0" type="info" :show-icon="false">
-          没有查到记录。{{ caveats.length ? caveats.join('；') : '可换个关键词，或到工作台用强制回源再试一次。' }}
-        </n-alert>
       </section>
 
       <n-card v-else-if="!loading && !hasResult && !institution.available" size="small">
@@ -845,16 +874,16 @@ onBeforeUnmount(() => {
       </n-card>
     </template>
 
-    <n-drawer v-model:show="rawShow" :width="640" placement="right">
+    <n-drawer v-model:show="rawShow" width="min(640px, 100vw)" placement="right">
       <n-drawer-content title="查看全部字段" closable :native-scrollbar="false">
         <div v-if="response" class="qq-raw">
           <div class="qq-raw-head">
-            <n-radio-group v-model:value="rawScope" size="small">
-              <n-radio-button v-if="response.raw !== undefined" value="raw">上游原始响应</n-radio-button>
+            <n-radio-group v-if="rawRecord || response.raw != null" v-model:value="rawScope" size="small">
+              <n-radio-button v-if="response.raw != null" value="raw">上游原始响应</n-radio-button>
               <n-radio-button value="record" :disabled="!rawRecord">单条记录（逐字段）</n-radio-button>
             </n-radio-group>
             <span class="qq-small qq-soft">
-              {{ rawScope === 'raw' ? '源站返回的完整结构，未经规范化' : '规范化后的单条记录，逐字段可复制' }}
+              {{ rawScope === 'raw' ? '源站返回的完整结构，未经规范化' : rawRecord ? '规范化后的单条记录，逐字段可复制' : '未附上游原文，以下为本页规范化记录' }}
             </span>
           </div>
           <record-fields v-if="rawScope === 'record' && rawRecord" :record="rawRecord" />

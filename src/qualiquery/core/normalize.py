@@ -70,8 +70,14 @@ _MULTI_SUFFIX = frozenset(
 )
 # 常见「不算主体」的前缀，直接剥掉（www1 / www2 这类分站也要一起剥）
 _STRIP_PREFIX_RE = re.compile(r"^(?:www\d*|m|wap|mobile)$", re.I)
-_USCC_RE = re.compile(r"^[0-9A-HJ-NPQRTUWXY]{18}$")
-_LICENSE_HINT_RE = re.compile(r"(ICP证|ICP备|网文|网信算备|字|号|证|备|第)")
+_USCC_RE = re.compile(r"^[0-9A-HJ-NPQRTUWXY]{2}[0-9]{6}[0-9A-HJ-NPQRTUWXY]{10}$")
+# 「数字」「设备」「证券」常见于企业名称。只在编号结构中识别字、备、证等标记。
+_LICENSE_HINT_RE = re.compile(
+    r"(?:ICP[备证]?|网文|网信算备|字|证|备|第|公网安备)[\[(A-Z\d\-]*\d{3,}"
+    r"|(?:[AB]\d\.)*[AB]\d-\d{6,}|[A-Z]{2,4}-?[A-Z]?\d{6,14}"
+    r"|\d{3,}号(?:-\d+)?$",
+    re.I,
+)
 
 
 def _strip_to_host(raw: str) -> str | None:
@@ -148,13 +154,18 @@ def parse_target(value: str, kind: TargetKind | str | None = None) -> Target:
     if _USCC_RE.match(raw.upper()):
         return Target(TargetKind.USCC, raw, raw.upper())
 
+    compact = normalize_license_no(raw)
+    if re.fullmatch(r"(?:[AB]\d\.)+[AB]\d-\d{6,}", compact, re.I):
+        return Target(TargetKind.LICENSE_NO, raw, compact)
+
     if parts := split_domain(raw):
         host, apex = parts
         return Target(TargetKind.DOMAIN, raw, apex, host=host)
 
-    if _LICENSE_HINT_RE.search(raw):
-        return Target(TargetKind.LICENSE_NO, raw, normalize_license_no(raw))
-
+    if _LICENSE_HINT_RE.search(re.sub(r"\s+", "", raw.translate(_FULLWIDTH_MAP))) and not raw.endswith(
+        ("公司", "集团", "企业", "中心")
+    ):
+        return Target(TargetKind.LICENSE_NO, raw, compact)
     return Target(TargetKind.ENTITY_NAME, raw, normalize_name(raw))
 
 

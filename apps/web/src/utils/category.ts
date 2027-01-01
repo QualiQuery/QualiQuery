@@ -35,7 +35,8 @@ export const CATEGORY_ORDER: string[] = [
   'food_business',
   'customs_declaration',
   'customs_credit',
-  'enterprise_credit',
+  'patent',
+  'software_copyright',
 ]
 
 export const CATEGORY_META: Record<string, CategoryMeta> = {
@@ -136,6 +137,20 @@ export const CATEGORY_META: Record<string, CategoryMeta> = {
     short: '海关信用',
     tone: 'default',
     authority: '海关总署',
+  },
+  patent: {
+    key: 'patent',
+    label: '专利公布公告',
+    short: '专利',
+    tone: 'info',
+    authority: '国家知识产权局',
+  },
+  software_copyright: {
+    key: 'software_copyright',
+    label: '软件著作权',
+    short: '软件著作权',
+    tone: 'default',
+    authority: '中国版权保护中心',
   },
   enterprise_credit: {
     key: 'enterprise_credit',

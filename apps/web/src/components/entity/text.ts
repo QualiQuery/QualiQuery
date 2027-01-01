@@ -7,10 +7,11 @@
  * - 口径覆盖 → buildCoverage（口径总数 = 已查 + 未查）
  */
 import type { EntityLookupResponse, EntityResolved } from '@/api/types'
+import { categoryLabel } from '@/utils/category'
 import { formatDateTime, formatDuration } from '@/utils/datetime'
 import { targetKindLabel } from '@/utils/detect'
 import { safeFilePart } from '@/utils/export'
-import { statusText } from '@/utils/format'
+import { statusText, supportedStatus } from '@/utils/format'
 
 import { buildCoverage, buildGroups, buildMissing, buildOverview } from './grouping'
 
@@ -28,7 +29,7 @@ export function entityTitle(result: EntityLookupResponse | null | undefined): st
  */
 export function resolutionText(resolved: EntityResolved | null | undefined): string {
   if (!resolved) return '未返回解析结果'
-  if (resolved.kind === 'domain') return `由域名 ${resolved.value} 解析主办单位`
+  if (resolved.kind === 'domain') return resolved.note || (resolved.entity_name ? '通过 ICP 备案找到主办单位' : '未能确定主办单位')
   if (resolved.kind === 'entity_name') return '直接按企业名称查询'
   if (resolved.kind === 'uscc') return '直接按统一社会信用代码查询'
   return `按${targetKindLabel(resolved.kind)}查询`
@@ -42,9 +43,12 @@ export function elapsedText(ms: number | null | undefined): string {
 export function coverageText(result: EntityLookupResponse | null | undefined): string {
   const coverage = buildCoverage(result)
   if (!coverage.queried && !coverage.skipped) return '没有口径信息'
-  const parts = [`已查 ${coverage.queried} 个口径`]
+  const parts = [`查询任务 ${coverage.queried} 个`]
+  if (result?.filtered_categories?.length) parts.unshift('仅查 ' + result.filtered_categories.map(categoryLabel).join('、'))
   if (coverage.skipped) parts.push(`另有 ${coverage.skipped} 项按设计未查询`)
-  parts.push(`共 ${coverage.total} 个口径，其中 ${coverage.ok} 个有返回`)
+  parts.push(`${coverage.ok} 个有返回`)
+  if (coverage.partial) parts.push(`${coverage.partial} 个结果不完整`)
+  if (result?.summary.stale_count) parts.push(`${result.summary.stale_count} 条索引待刷新`)
   if (coverage.failed) parts.push(`${coverage.failed} 个失败`)
   return parts.join(' · ')
 }
@@ -65,12 +69,12 @@ function reportStamp(date = new Date()): string {
  */
 export function markdownFilename(result: EntityLookupResponse | null | undefined): string {
   const label = safeFilePart(entityTitle(result) || '查询结果')
-  return `资质全查-${label}-${reportStamp()}.md`
+  return `${result?.filtered_categories?.length ? '指定范围资质' : '资质全查'}-${label}-${reportStamp(result?.generated_at ? new Date(result.generated_at) : undefined)}.md`
 }
 
 /** 打印 / 另存 PDF 时建议的文件名（浏览器「另存为」对话框的默认名） */
 export function reportDocumentTitle(result: EntityLookupResponse | null | undefined): string {
-  return `资质全查-${entityTitle(result) || '查询结果'}-${reportStamp()}`
+  return `${result?.filtered_categories?.length ? '指定范围资质' : '资质全查'}-${entityTitle(result) || '查询结果'}-${reportStamp(result?.generated_at ? new Date(result.generated_at) : undefined)}`
 }
 
 /**
@@ -86,16 +90,19 @@ export function summaryText(result: EntityLookupResponse): string {
   const title = entityTitle(result)
   const lines: string[] = []
 
-  lines.push(`QualiQuery 一键全查 · ${title}`)
+  lines.push(`QualiQuery 资质报告 · ${title}`)
   lines.push(`主体类型：${targetKindLabel(result.resolved?.kind)} / ${resolutionText(result.resolved)}`)
   if (result.resolved?.uscc) lines.push(`统一社会信用代码：${result.resolved.uscc}`)
   if (result.query && result.query !== title) lines.push(`查询词：${result.query}`)
-  lines.push(`总记录 ${overview.totalRecords} 条 · 有效 ${overview.validCount} · 已注销 ${overview.revokedCount}`)
+  lines.push(`总记录 ${overview.totalRecords} 条 · 已核验有效 ${overview.validCount} · 已注销 ${overview.revokedCount}`)
   lines.push(`口径：${coverageText(result)}`)
-  if (overview.unrelatedCount) {
-    lines.push(`可能不相关：${overview.unrelatedCount} 条（上游模糊匹配带回来的，主体名里没有你查的词，请核对）`)
+  for (const conflict of result.summary.conflicts ?? []) {
+    lines.push(`请复核证号 ${conflict.license_no}，来源状态不一致（${conflict.statuses.map(statusText).join(' / ')}）`)
   }
-  lines.push(`耗时：${elapsedText(overview.slowestMs)}（取最慢的一个口径）`)
+  if (overview.unrelatedCount) {
+    lines.push(`主体待核：${overview.unrelatedCount} 条，未计入已核验有效`)
+  }
+  lines.push(`总耗时：${elapsedText(result.elapsed_ms)}`)
   lines.push(`生成时间：${formatDateTime(result.generated_at)}`)
 
   if (!overview.totalRecords) {
@@ -108,6 +115,7 @@ export function summaryText(result: EntityLookupResponse): string {
     lines.push(`【${group.institution}】${group.recordsCount} 条`)
     for (const channel of group.channels) {
       lines.push(`  · ${channel.channel} ${channel.recordsCount} 条（${elapsedText(channel.elapsedMs)}）`)
+      if (channel.notice) lines.push(`    ${channel.notice}`)
     }
   }
 
@@ -115,15 +123,15 @@ export function summaryText(result: EntityLookupResponse): string {
   const negative = missing.filter((item) => item.negative)
   if (failed.length) {
     lines.push('')
-    lines.push('未取到（被拦 / 失败，不代表没有资质）：')
+    lines.push('未完成或结果不完整（不能证明没有资质）：')
     for (const item of failed) {
       lines.push(`  · ${item.institution} · ${item.channel}：${item.kind}（${item.message}）`)
     }
   }
   if (negative.length) {
     lines.push('')
-    lines.push(`查过但没有记录（${negative.length} 个口径，属于负证据）：`)
-    lines.push(`  · ${negative.map((item) => `${item.institution}·${item.channel}`).join('、')}`)
+    lines.push(`未命中或未列入（${negative.length} 个口径，未命中不能证明没有资质）：`)
+    for (const item of negative) lines.push(`  · ${item.institution} · ${item.channel} · ${item.label}${item.message === item.label ? '' : `（${item.message}）`}`)
   }
 
   if (skipped.length) {
@@ -147,11 +155,7 @@ function cell(value: unknown): string {
   return text.replace(/\|/g, '／').replace(/\r?\n/g, ' ').trim()
 }
 
-/**
- * 后端可用的 Markdown 由服务端给（`GET /api/entity?format=md`），前端只负责下载。
- * 只有后端 404（端点没上线 / 部署的是旧版本）时才用这份本地兜底——
- * 结构对齐页面：主体信息 → 口径覆盖 → 分机构分口径表格 → 未取到 → 本次未查询。
- */
+/** 旧后端未附报告时，仅以当前快照生成 Markdown。 */
 export function fallbackMarkdown(result: EntityLookupResponse): string {
   const overview = buildOverview(result)
   const groups = buildGroups(result)
@@ -160,7 +164,8 @@ export function fallbackMarkdown(result: EntityLookupResponse): string {
   const title = entityTitle(result)
   const lines: string[] = []
 
-  lines.push(`# 资质全查：${title}`)
+  lines.push(`# 资质报告：${title}`)
+  if (result.filtered_categories?.length) lines.push('- 查询范围：' + result.filtered_categories.map(categoryLabel).join('、'))
   lines.push('')
   lines.push(`- 查询词：\`${result.query}\``)
   lines.push(`- 主体类型：${targetKindLabel(result.resolved?.kind)}（${resolutionText(result.resolved)}）`)
@@ -179,12 +184,15 @@ export function fallbackMarkdown(result: EntityLookupResponse): string {
   lines.push('## 汇总')
   lines.push('')
   lines.push(`- 总记录：${overview.totalRecords} 条`)
-  lines.push(`- 有效：${overview.validCount} 条`)
+  lines.push(`- 已核验有效：${overview.validCount} 条`)
   lines.push(`- 已注销 / 吊销：${overview.revokedCount} 条`)
+  for (const conflict of result.summary.conflicts ?? []) {
+    lines.push(`- 状态冲突：${cell(conflict.license_no)}（${conflict.statuses.map(statusText).join(' / ')}），请人工核对`)
+  }
   if (overview.notListedCount) lines.push(`- 已核查未列入名单：${overview.notListedCount} 项（结论，不计入总记录）`)
   if (overview.unrelatedCount) {
     lines.push(
-      `- 可能不相关：${overview.unrelatedCount} 条（上游模糊匹配带回来的记录，主体名里没有你查的词；下方表格里标注「非精确匹配」）`,
+      `- 主体待核：${overview.unrelatedCount} 条，未计入已核验有效`,
     )
   }
   lines.push('')
@@ -200,17 +208,18 @@ export function fallbackMarkdown(result: EntityLookupResponse): string {
     for (const channel of group.channels) {
       lines.push(`### ${channel.channel} —— ${channel.recordsCount} 条`)
       lines.push('')
-      lines.push('| 编号 | 对象 / 主体 | 状态 | 起始 | 到期 | 来源 |')
-      lines.push('| --- | --- | --- | --- | --- | --- |')
+      if (channel.notice) lines.push(`> ${cell(channel.notice)}`, '')
+      lines.push('| 编号 | 对象 / 主体 | 状态 | 依据 | 起始 | 到期 | 来源 | 观测时间 |')
+      lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |')
       for (const row of channel.rows) {
         lines.push(
           `| ${cell(row.licenseNo)} | ${cell(row.domain || row.unitName)}${
-            row.related ? '' : '（非精确匹配）'
+            row.related ? '' : '（主体待核）'
           } | ${cell(
-            statusText(row.status),
-          )} | ${cell(row.raw.issued_at)} | ${cell(row.raw.expires_at)} | ${cell(
+            statusText(supportedStatus(row.raw)),
+          )} | ${row.raw.status_basis === 'source' ? '源站状态' : row.raw.status_basis === 'expiry' ? '有效期推算' : '仅有记录'} | ${cell(row.raw.issued_at)} | ${cell(row.raw.expires_at)} | ${cell(
             row.sourceId,
-          )} |`,
+          )} | ${formatDateTime(row.raw.observed_at)} |`,
         )
       }
       lines.push('')
@@ -219,7 +228,7 @@ export function fallbackMarkdown(result: EntityLookupResponse): string {
 
   const failed = missing.filter((item) => !item.negative)
   if (failed.length) {
-    lines.push('## 未取到（被拦 / 失败，不代表没有资质）')
+    lines.push('## 未完成或结果不完整（不能证明没有资质）')
     lines.push('')
     for (const item of failed) {
       lines.push(`- **${item.institution} · ${item.channel}**（${item.kind}）：${item.message}`)
@@ -231,10 +240,10 @@ export function fallbackMarkdown(result: EntityLookupResponse): string {
   if (negative.length) {
     lines.push(`## 查过但没有记录（${negative.length} 个口径）`)
     lines.push('')
-    lines.push('> 这些口径源站已正常应答，只是该主体没有匹配记录 —— 这是负证据（查过了没有），不是查询失败。')
+    lines.push('> 未命中不能证明没有资质，请核对来源范围和快照时间。')
     lines.push('')
     for (const item of negative) {
-      lines.push(`- ${item.institution} · ${item.channel}${item.notListed ? '（未列入名单）' : ''}`)
+      lines.push(`- ${item.institution} · ${item.channel} · ${item.label}${item.message === item.label ? '' : `（${cell(item.message)}）`}`)
     }
     lines.push('')
   }
@@ -253,45 +262,4 @@ export function fallbackMarkdown(result: EntityLookupResponse): string {
   lines.push('> 数据来自各政府网站的公开发布内容，非官方接口；以源站为准。')
   lines.push('')
   return lines.join('\n')
-}
-
-/* ------------------------------------------------------------------ */
-/* 服务端 Markdown 的展示型修正（不改结构、不改数字）                    */
-/* ------------------------------------------------------------------ */
-
-/**
- * 服务端 Markdown 里的时间戳是 UTC 原样（`2026-12-21T16:14:51.372759+00:00`），
- * 而页面其余时间都是本地时间。下载前统一改成 `2026-12-22 00:14`，
- * 只做展示格式，不动任何数字与章节。
- */
-export function localizeMarkdownTimes(text: string): string {
-  return String(text ?? '').replace(
-    /\b(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})\b/g,
-    (_match, date: string, time: string) => `${date} ${time}`,
-  )
-}
-
-/**
- * 服务端 Markdown 表格里的状态是码值（`valid` / `unknown` / `not_listed`）。
- * 页面用 `statusText` 翻成中文，导出的文档也翻一次，避免领导看到 `unknown`。
- */
-export function humanizeMarkdownStatus(text: string): string {
-  return String(text ?? '').replace(
-    /\| (valid|expired|revoked|cancelled|pending|unknown|not_listed) \|/g,
-    (_match, code: string) => `| ${statusText(code)} |`,
-  )
-}
-
-/**
- * 服务端汇总行把「有返回口径数」写成了 `已查口径 A/B`（A = channels_ok，B = 已查 + 未查），
- * 语义与页面的「已查」不一致。这里只修这一处措辞：`已查口径 A/B` → `有返回口径 A/B`，
- * 让导出与页面说同一个意思（数字不动）。后端改文案后这段自然失效。
- */
-export function normalizeCoverageWording(text: string): string {
-  return String(text ?? '').replace(/已查口径\s*(\d+)\/(\d+)/g, '有返回口径 $1/$2')
-}
-
-/** 服务端 Markdown 落到用户手里之前的最后一道展示处理 */
-export function prepareMarkdownForDownload(text: string): string {
-  return normalizeCoverageWording(humanizeMarkdownStatus(localizeMarkdownTimes(text)))
 }

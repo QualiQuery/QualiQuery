@@ -145,7 +145,7 @@ export async function request<T>(
       throw new ApiError(-1, '请求已取消')
     }
     if (error instanceof DOMException && error.name === 'TimeoutError') {
-      throw new ApiError(0, '请求超时：后端 30 秒未响应')
+      throw new ApiError(0, `请求超时：服务在 ${Math.ceil((options.timeoutMs ?? 30_000) / 1000)} 秒内未响应`)
     }
     throw new ApiError(0, '网络异常：无法连接后端服务')
   }

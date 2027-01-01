@@ -96,6 +96,7 @@ def main() -> None:
     ]
     text = "\n".join(lines)
     if len(sys.argv) > 1:
+        Path(sys.argv[1]).parent.mkdir(parents=True, exist_ok=True)
         Path(sys.argv[1]).write_text(text + "\n", encoding="utf-8")
         print(f"written {sys.argv[1]}")
     else:

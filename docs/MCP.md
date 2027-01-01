@@ -13,7 +13,14 @@ QualiQuery 给 AI Agent 的是**两件套**：
 
 ## 0. 一键安装（推荐）
 
-### 本机/源码目录（今天就能用）
+| 版本 | DSH 连接方式 | 是否要先启动服务 |
+| --- | --- | --- |
+| 已发布的 0.1.4 | stdio，由客户端拉起进程 | 不需要 |
+| 当前源码 0.1.5（开发版） | 本机 streamable-HTTP，默认 `127.0.0.1:16182/mcp` | 启动 `qualiquery serve` 或对应版本的桌面端 |
+
+其他客户端默认使用 stdio。以下 HTTP 设置、热切换和 DSH 连接示例适用于 **0.1.5 开发版**。升级后重新运行 DSH 安装器会把旧连接配置迁移到 HTTP，先用 `--dry-run` 查看将修改的文件。
+
+### 本机源码安装（0.1.5 开发版）
 
 ```powershell
 # 在仓库根目录；[mcp] 必须带，否则 `qualiquery mcp` 缺 mcp 依赖
@@ -23,9 +30,9 @@ qualiquery mcp-install          # 自动探测本机已安装的客户端并写�
 
 `mcp-install` 做的事：
 
-1. 按客户端的 native 格式写 `qualiquery` server（JSON 的 `mcpServers` / Codex 的 `[mcp_servers.qualiquery]` / VS Code 的 `servers` 等）；
+1. 按客户端的配置格式写入服务器条目（JSON 的 `mcpServers` 或 Codex 的 `[mcp_servers.qualiquery]` 等）；
 2. 把 Skill 复制到 `.claude/skills/qualiquery/SKILL.md`（Claude Code）或 `.agents/skills/qualiquery/SKILL.md`（其余）；
-3. 对 DSH，向官方 MCP 连接器（`mcp-manager`）的 profile patch 写入一条 `mcp-server-qualiquery` 连接器行并安装 Skill（见 §1，不需要插件）；
+3. 对 DSH，向官方 MCP 连接器（`mcp-manager`）的 profile patch 写入一条 `mcp-server-qualiquery` 连接器行（**默认 streamable-HTTP**）并安装 Skill（见 §1，不需要插件）；
 4. 改前备份 `<原文件>.qualiquery.bak`（每个文件只保留最近一次改动前的版本），原子写入；重复运行幂等；内容不变不重写；已有 `qualiquery` 条目里的用户自定义字段（`timeout`、`disabled`、额外 `env` 等）会保留，本安装器只更新自己管理的字段。
 
 ```text
@@ -48,7 +55,7 @@ qualiquery mcp-install [选项]
 
 **默认选择**：不传 `--client` 时使用 `auto`，只处理本机探测到的客户端（如本机有 `~/.claude.json` / `~/.codex` / `~/.dsh` 等；`COPILOT_HOME`、`CODEX_HOME` 也参与探测）。`--all` 才包含所有支持项。**`--dry-run` 先看计划**；Agent 可以把 `--json --dry-run` 的结果读回来再决定。`--scope project` 的 auto 仍按本机安装标记探测；若项目里只有 `.mcp.json` 等文件而 home 没有客户端标记，请显式 `--client`。
 
-**启动方式**：写入的 `command` 是当前解释器环境里的 `qualiquery.exe`（或其绝对路径）；找不到时才回退到 `python -m qualiquery.main mcp`。同时写入 `QUALIQUERY_HOME`、`PYTHONUTF8`、`PYTHONIOENCODING`，保证从任意 GUI 工作目录启动都能读到同一份配置与索引。
+**stdio 启动方式**。安装器记录当前解释器环境里的 `qualiquery` 可执行文件的绝对路径，找不到时回退到 `python -m qualiquery.main mcp`。同时写入 `QUALIQUERY_HOME`、`PYTHONUTF8`、`PYTHONIOENCODING`，保证从任意 GUI 工作目录启动都能读到同一份配置与索引。
 
 **数据目录**：`--data-dir` > 环境变量 `QUALIQUERY_HOME` > 当前包处于源码 checkout 时用仓库根 > 各平台用户数据目录（Windows `%LOCALAPPDATA%\QualiQuery\mcp-home`，macOS `~/Library/Application Support/QualiQuery/mcp-home`，Linux `~/.local/share/QualiQuery/mcp-home`）。想沿用已有裁剪/索引数据，显式传 `--data-dir <原 QUALIQUERY_HOME>`。
 
@@ -65,7 +72,7 @@ qualiquery mcp-install                                   # 安装器在已装包
 
 - 想持久使用 `uvx` 的同一版本：`uv tool install "qualiquery[mcp]==0.1.4"`，再运行 `qualiquery mcp-install`。
 - 源码 checkout 仍可用 `pip install -e ".[mcp]"`；`[mcp]` extra 必带，否则 `qualiquery mcp` 缺 `mcp` 依赖（`mcp-install` 会预检并报错）。
-- Git 直装（不经 PyPI）：`uv tool install "qualiquery[mcp]==0.1.4"`；需要 `uv` + Git。
+- Git 直装当前主分支可用 `uv tool install "qualiquery[mcp] @ git+https://github.com/QualiQuery/QualiQuery.git@main"`。需要 `uv` 和 Git，安装的是远端主分支，可能与开发中的本地代码不同。
 
 ### 各客户端写到哪里
 
@@ -85,7 +92,7 @@ VS Code 2026 的 portable 配置用顶层 `mcpServers`（与 Claude Code 的 `.m
 
 ---
 
-## 1. DeepSeek Harness（DSH）
+## 1. DeepSeek Harness（DSH，0.1.5 开发版）
 
 DSH 的 Skill 与 MCP 分开：Skill 文件让 skill catalog 看到操作说明；MCP 工具通过 **DSH 官方 MCP 连接器 / mcp-manager** 接入，**不需要安装插件 bundle**。
 
@@ -96,7 +103,7 @@ qualiquery mcp-install --client dsh
 会：
 
 1. 把 Skill 复制到用户 `~/.agents/skills/qualiquery/SKILL.md`（`--scope project` 时是 `<proj>/.agents/skills/...`）；
-2. 向 DSH profile 的 `cordis.patch.yml` 写入/更新一条**连接器行**（与 DSH「连接器 → 自定义 MCP 服务器 → 添加 MCP 服务器」保存的格式一致）：
+2. 向 DSH profile 的 `cordis.patch.yml` 写入/更新一条**连接器行**（与 DSH「连接器 → 自定义 MCP 服务器 → 添加 MCP 服务器」保存的格式一致）。**默认走 streamable-HTTP**，端口取数据目录 `config.yml` 的 `mcp.port`（默认 16182）：
 
 ```yaml
 - insert:
@@ -104,20 +111,19 @@ qualiquery mcp-install --client dsh
     name: '@deepseek-ai/dsh-mcp-manager/server'
     config:
       serverName: qualiquery
-      transport: stdio
-      command: '<qualiquery.exe 的绝对路径>'
-      args: ['mcp']
-      env: { QUALIQUERY_HOME: '<数据目录>', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
-      cwd: '<数据目录>'
+      transport: streamable-http
+      url: http://127.0.0.1:16182/mcp
       toolCallTimeoutMs: 190000
 ```
 
 - 新 row 必须包在顶层 `insert:` 列表中（DSH `ConfigEditor.insert` 的格式；直接顶层 `- id:` 只会当已有 row 的覆盖，不存在的新 row 会被忽略）。本工具会写/更新 `insert:` 内的该行；旧的直接顶层行会在下次安装时迁移；与共享 `insert:` 列表中的其它 rows 共存。
+- **HTTP 服务来源**：`qualiquery serve`（桌面端的 sidecar 同样）在 `mcp.enable=true` 时随主服务启动内嵌 MCP HTTP，只绑定 `127.0.0.1:<mcp.port>`，路径 `/mcp`；设置页「MCP → 启用 MCP 服务」实时启停，修改端口会立即重建监听。**`mcp.enable` 默认为 `true`**，新配置默认就开。DSH 连接器不再由客户端拉起 Python 子进程；只要 QualiQuery 服务在运行，DSH 随时可连（服务未启动时连接失败并在服务启动后自动重连）。
+- 如确需旧的 stdio 方式（客户端自行拉起进程），可手工把连接器写成 `transport: stdio` + `command/args/env/cwd`（启动命令 `qualiquery.exe mcp` 或 `python -m qualiquery.main mcp`，`QUALIQUERY_HOME=<数据目录>`）；`mcp-install --client dsh` 现在默认不会写回 stdio。
 - **不改 profile 的 `package.json` / `dsh.profile.bundles`，不装插件，不生成插件 bundle 目录**。它就是连接器 UI 的后台保存：写一条 `mcp-server-qualiquery` 行（`@deepseek-ai/dsh-mcp-manager/server`）。写入前备份 `<profile>/cordis.patch.yml.qualiquery.bak`，保留原有其它 rows 与注释；同内容幂等不重写。
 - profile 定位优先级：`DSH_PROFILE_DIR`（绝对路径）→ `$DSH_HOME/profiles/$DSH_PROFILE/`（默认 `desktop`）→ `~/.dsh/profiles/desktop/`。
 - `--scope user|project` 对连接器行都写同一个 profile patch（DSH 连接器是 profile 级），只影响 Skill 写到用户目录还是项目目录。
 - **生效**：写入后 DSH 的配置 watcher 通常会自动加载（本机 0.1.3 错误格式修复后未重启就出现了 `mcp__qualiquery__quali_*` MCP 工具）；若未加载，重启 DSH 或新开会话。在「插件 → 连接器（Connectors）」自定义服务器里应看到 `qualiquery`，测试连接应返回 5 个工具。若没有 Connectors 标签，在「插件 → 实验性插件」启用 `@deepseek-ai/dsh-client-ui-connectors`。
-- 手工连接器 UI 对应值：名称 `qualiquery`；「本地命令」；启动命令 = 绝对 `qualiquery.exe`（或 Python + 参数 `-m qualiquery.main mcp`）；环境变量 `QUALIQUERY_HOME=<数据目录>`；工作目录 = 数据目录；工具超时 ≥190s（DSH 默认 60s 不够）。
+- 手工连接器对应值（HTTP）：名称 `qualiquery`；传输 `streamable-http`；URL `http://127.0.0.1:<mcp.port>/mcp`；工具超时 ≥190s（DSH 默认 60s 不够）。旧的「本地命令」stdio 方式仍兼容但不再是默认。
 - `--uninstall` 会移除 `mcp-server-qualiquery` 行并保留其它 rows；内容未被用户改过的 Skill 文件也会删除。旧版 `mcp-install` 生成的 `...\QualiQuery\dsh-bundle\qualiquery-dsh` 目录不再使用，也不会自动删除。
 
 本仓库自带 `.agents/skills/qualiquery/SKILL.md`；DSH 把仓库当 workspace 时会直接发现这个 Skill。但 MCP 工具要能被调用仍需上面的连接器行，或 DSH 连接器 UI 的手工添加。
@@ -213,23 +219,32 @@ args = ["--from", "qualiquery[mcp]==0.1.4", "qualiquery", "mcp"]
 
 1. `qualiquery mcp-install --list-clients` 应列出本机检测到的客户端；`--dry-run` 可先看落盘位置。
 2. 装完重载客户端；例如 Claude Code `/mcp`、Claude Desktop 重开、Codex `codex mcp list` / `/mcp`。
-3. 让 AI 问「北京百度网讯科技有限公司有什么资质」，它应调用 `quali_entity`。工具名通常带客户端前缀，例如 DSH 是 `mcp__qualiquery__quali_entity`。
+3. 让 AI 调用 `quali_sources` 列出来源和覆盖限制，先确认工具可用。工具名可能带客户端前缀，例如 DSH 的 `mcp__qualiquery__quali_sources`。
 4. 不打开客户端也能验证 stdio：
 
 ```powershell
-qualiquery mcp        # 客户端拉起；自己跑会被对话阻塞是正常
-# 仓库里还有冒烟脚本（Windows 路径按本机改）：
-python scripts\mcp_smoke.py
-# 期望 tools: quali_entity, quali_sources, quali_institutions, quali_query, quali_batch
+# 在源码仓库根目录执行，使用独立的临时数据目录，不查询真实主体
+python scripts/mcp_smoke.py
+# 如已构建 Windows sidecar，还可验证冻结后的可执行文件
+python scripts/mcp_smoke.py --sidecar dist/qualiquery-server.exe
+# 两种方式都应显示 MCP OK、版本号和五个只读工具
 ```
 
-5. 若 `mcp-install` 成功但客户端里没有工具：确认该客户端实际读的配置文件是表里那个（客户端版本更新可能改路径）、`command` 的绝对路径存在、包里装了 `[mcp]` extra、`QUALIQUERY_HOME` 目录可写；在客户端日志看 stderr。用 `--json` 的输出核对 `config_path`/`skill_path`（DSH 还有 `dsh_patch_path`）。
+5. **DSH / HTTP 验证（0.1.5 开发版）**。先启动 `qualiquery serve` 或桌面端，打开「设置 → MCP」查看实际运行状态、地址和错误原因。也可在本机网页服务默认端口执行以下命令。
+
+```powershell
+(Invoke-RestMethod http://127.0.0.1:8000/api/config).mcp_http   # running=True, url=http://127.0.0.1:16182/mcp, error=None
+netstat -ano | findstr :16182                                    # 与 8000 同进程 PID
+```
+
+  关闭或开启 `mcp.enable`、修改 `mcp.port` 后，保存即应用。若提示缺少依赖，请在服务环境安装 `pip install -e ".[mcp]"` 并重启。端口冲突时改用空闲端口，随后重新运行 `qualiquery mcp-install --client dsh` 同步地址。Docker 内的回环地址只供同一容器内的客户端访问，宿主机上的 DSH 请连接宿主机本地运行的 QualiQuery。
+6. 若 `mcp-install` 成功但客户端里没有工具：DSH 先确认配置行是 `transport: streamable-http` 且 URL 的端口与 `/api/config` 的 `mcp.port` 一致、`qualiquery serve` 正在运行、`mcp_http.running=true`；其它 stdio 客户端确认实际读的配置文件是表里那个（客户端版本更新可能改路径）、`command` 的绝对路径存在、包里装了 `[mcp]` extra、`QUALIQUERY_HOME` 目录可写；在客户端日志看 stderr。用 `--json` 的输出核对 `config_path`/`skill_path`（DSH 还有 `dsh_patch_path`）。
 
 ---
 
 ## 6. 工具清单
 
-所有工具都带 `read_only_hint=true`（只读、不写源站、不改本地数据）。
+所有工具都带 `read_only_hint=true`。工具只查询源站，服务可能在本机写入缓存与观测记录。
 
 | 工具 | 入参 | 返回 | 什么时候用 |
 | --- | --- | --- | --- |
@@ -286,7 +301,7 @@ python scripts\mcp_smoke.py
 ## 8. 常见问题
 
 **服务没起怎么办？**
-`quali_*` 工具直接在 MCP 进程里跑（`core.service` / `core.entity`），**不依赖本地 HTTP 服务**。看到工具就说明连接成功；不需要先开 `qualiquery serve`。
+使用 stdio 时由客户端拉起 MCP 进程，无需单独运行网页服务。使用 HTTP 时必须保持服务运行。请检查「设置 → MCP」中的实际连接地址和运行状态。
 
 **为什么有些口径被跳过？**
 `MANUAL_ONCE`（增值电信 7 位码）默认不跑，避免一个口径把整次查询拖到 20 秒以上；
@@ -308,4 +323,4 @@ ICP 备案与药监列表本身不返回有效期。它们的 `status_basis` 会
 DSH 自带 `mcp-manager` 与连接器 UI（`@deepseek-ai/dsh-client-ui-connectors`）。`mcp-install --client dsh` 只向 profile patch 写入官方连接器行 `mcp-server-qualiquery`（`@deepseek-ai/dsh-mcp-manager/server`）并安装 Skill；不需要第三方插件、不改 `dsh.profile.bundles`。
 
 **MCP Registry / 市场呢？**
-仓库有 `integrations/mcp-registry/server.json`（官方 `2025-12-11` schema：`io.github.QualiQuery/qualiquery`、PyPI `qualiquery==0.1.4`、uvx stdio）和打包 README 的 `mcp-name` 标记。**官方 Registry 条目已发布**（`status=active`、`isLatest=true`）：由 `.github/workflows/publish-mcp-registry.yml` 用 `mcp-publisher v1.8.43` + GitHub Actions OIDC 提交；API 查询：`https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery`。Registry 中名字为 `io.github.QualiQuery/qualiquery`，VS Code by-name 链接可用 `vscode:mcp/by-name/io.github.QualiQuery/qualiquery`；Cursor 继续用 §3 的 PyPI 直连链接。
+已发布的 0.1.4 对应 `io.github.QualiQuery/qualiquery`，使用 PyPI 包和 stdio。可在[官方 Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery)查看发布记录。仓库中的 [server.json](../integrations/mcp-registry/server.json) 描述下一版 0.1.5。要提交新版本，先确认 PyPI 上相同版本可安装，再运行手动发布工作流。

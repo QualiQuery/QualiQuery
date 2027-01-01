@@ -7,7 +7,7 @@ import type { LicenseRecordWithRaw } from '@/api/types'
 import { useSourcesStore } from '@/stores/sources'
 import { categoryMeta } from '@/utils/category'
 import { formatDateTime } from '@/utils/datetime'
-import { confidenceLabel, confidenceTone, recordStatusTone, statusText } from '@/utils/format'
+import { confidenceLabel, confidenceTone, recordStatusTone, statusText, supportedStatus } from '@/utils/format'
 
 import CategoryTag from './CategoryTag.vue'
 import EmptyState from './EmptyState.vue'
@@ -22,6 +22,7 @@ const props = withDefaults(
     show: boolean
     record: LicenseRecordWithRaw | null
     title?: string
+    note?: string
   }>(),
   { title: '查看全部字段' },
 )
@@ -36,27 +37,30 @@ const sourceLabel = computed(() => sources.label(props.record?.source_id ?? ''))
 </script>
 
 <template>
-  <n-drawer :show="show" :width="540" placement="right" @update:show="emit('update:show', $event)">
+  <n-drawer :show="show" width="min(540px, 100vw)" placement="right" @update:show="emit('update:show', $event)">
     <n-drawer-content :title="title" closable :native-scrollbar="false">
       <template v-if="record">
         <div class="qq-evidence-summary">
-          <div class="qq-row" style="gap: 8px">
+          <div class="qq-row" style="gap: 8px; flex-wrap: wrap">
             <category-tag :category="record.category" />
-            <n-tag size="small" :bordered="false" :type="recordStatusTone(record.status)">
-              {{ statusText(record.status) }}
+            <n-tag size="small" :bordered="false" :type="recordStatusTone(supportedStatus(record))">
+              {{ statusText(supportedStatus(record)) }}
             </n-tag>
-            <n-tag size="small" :bordered="false" :type="confidenceTone(record.confidence)">
+            <n-tag v-if="record.related === false" size="small" type="warning">主体待核</n-tag>
+            <n-tag v-if="typeof record.confidence === 'number'" size="small" :bordered="false" :type="confidenceTone(record.confidence)">
               {{ confidenceLabel(record.confidence) }} · {{ record.confidence.toFixed(2) }}
             </n-tag>
-            <n-tag v-if="record.cached" size="small" :bordered="false" type="warning">缓存记录</n-tag>
+            <n-tag v-if="record.snapshot_as_of" size="small" :bordered="false">名录截至 {{ record.snapshot_as_of }}</n-tag>
+        <n-tag v-if="record.stale" size="small" :bordered="false" type="warning">索引待刷新</n-tag>
+        <n-tag v-else-if="record.cached" size="small" :bordered="false" type="warning">缓存记录</n-tag>
           </div>
           <p class="qq-small qq-muted">
-            该记录由 <b>{{ sourceLabel }}</b> 于 {{ formatDateTime(record.observed_at) }} 观测到{{
-              record.cached ? '（本次未回源，来自本地缓存）' : '（本次实时回源）'
-            }}。类别：{{ meta.label }}，主管机构：{{ meta.authority }}。
+            <b>{{ sourceLabel }}</b> · 观测于 {{ formatDateTime(record.observed_at) }} · {{ meta.authority }}<br />
+            状态依据为{{ record.status_basis === 'source' ? '源站字段' : record.status_basis === 'expiry' ? '有效期推算' : '仅命中记录，尚未核验有效性' }}。
           </p>
         </div>
 
+        <p v-if="note" role="status" class="qq-small">{{ note }}</p>
         <record-fields :record="record" :summary="false" />
       </template>
 

@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useRouter } from 'vue-router'
-
 import { NButton, NCard, NTag, useMessage } from 'naive-ui'
 
 import {
@@ -14,10 +12,11 @@ import {
 } from '@vicons/ionicons5'
 
 import type { EntityLookupResponse } from '@/api/types'
+import { categoryLabel } from '@/utils/category'
 import AppIcon from '@/components/AppIcon.vue'
 import { targetKindLabel } from '@/utils/detect'
 import { formatDateTime } from '@/utils/datetime'
-import { copyText } from '@/utils/format'
+import { copyText, statusText } from '@/utils/format'
 
 import { buildOverview } from './grouping'
 import { entityTitle, resolutionText } from './text'
@@ -30,7 +29,7 @@ import { entityTitle, resolutionText } from './text'
  */
 const props = defineProps<{ result: EntityLookupResponse }>()
 
-const router = useRouter()
+const emit = defineEmits<{ (event: 'detail'): void }>()
 const message = useMessage()
 
 const overview = computed(() => buildOverview(props.result))
@@ -47,18 +46,13 @@ const usccMissing = computed(() => !uscc.value && isDomain.value)
  */
 const coverageLine = computed(() => {
   const o = overview.value
-  const parts = [`已查 ${o.queried}`, `有返回 ${o.ok}`]
+  const parts = [`已尝试 ${o.queried}`, `有返回 ${o.ok}`]
+  if (o.partial) parts.push(`结果不完整 ${o.partial}`)
+  if (props.result.summary.stale_count) parts.push(`索引待刷新 ${props.result.summary.stale_count} 条`)
   if (o.failed) parts.push(`失败 ${o.failed}`)
-  if (o.skipped) parts.push(`按设计未查询 ${o.skipped}`)
-  return `${parts.join(' · ')} · 共 ${o.total} 个口径`
+  if (o.skipped) parts.push(`未查询 ${o.skipped}`)
+  return parts.join(' · ')
 })
-
-/** 主体档案（原 /entity/:key 详情页）：查一次可以直接看矩阵视图 */
-function openDetail(): void {
-  const key = props.result.resolved?.entity_name || props.result.resolved?.value || props.result.query
-  if (!key) return
-  void router.push({ name: 'entity', params: { key } })
-}
 
 async function copyUscc(): Promise<void> {
   if (!uscc.value) return
@@ -74,7 +68,7 @@ async function copyUscc(): Promise<void> {
       <div class="qq-entity-card-main">
         <div class="qq-entity-eyebrow">
           <app-icon :icon="FingerPrintOutline" :size="13" tone="primary" />
-          <span>实体</span>
+          <span>查询主体</span>
         </div>
         <h2 class="qq-entity-name">{{ title }}</h2>
 
@@ -89,7 +83,7 @@ async function copyUscc(): Promise<void> {
             </n-button>
           </span>
           <span v-else-if="usccMissing" class="qq-entity-uscc is-missing">
-            统一社会信用代码：未解析出（域名查询先定位主办单位，需要 USCC 请用主体名或代码再查一次）
+            未获得统一社会信用代码
           </span>
         </div>
       </div>
@@ -100,16 +94,16 @@ async function copyUscc(): Promise<void> {
           <span class="qq-stat-label">记录</span>
         </div>
         <div class="qq-stat">
-          <span class="qq-stat-num">{{ overview.categoryCount }}</span>
-          <span class="qq-stat-label">类别</span>
+          <span class="qq-stat-num">{{ overview.validCount }}</span>
+          <span class="qq-stat-label">已核验有效</span>
         </div>
         <div class="qq-stat">
-          <span class="qq-stat-num">{{ overview.queried }}</span>
-          <span class="qq-stat-label">已查口径</span>
+          <span class="qq-stat-num">{{ overview.unrelatedCount }}</span>
+          <span class="qq-stat-label">主体待核</span>
         </div>
         <div class="qq-stat">
-          <span class="qq-stat-num">{{ overview.ok }}</span>
-          <span class="qq-stat-label">有返回</span>
+          <span class="qq-stat-num">{{ result.summary.conflicts?.length ?? 0 }}</span>
+          <span class="qq-stat-label">状态冲突</span>
         </div>
       </div>
     </div>
@@ -124,14 +118,23 @@ async function copyUscc(): Promise<void> {
       <span class="qq-entity-chain-node">
         <span>{{ resolutionText(result.resolved) }}</span>
       </span>
-      <template v-if="isDomain">
+      <template v-if="isDomain && result.resolved?.entity_name">
         <app-icon :icon="ArrowForwardOutline" :size="13" tone="soft" />
         <span class="qq-entity-chain-node is-target">{{ title }}</span>
       </template>
     </div>
 
+    <div v-if="result.summary.conflicts?.length" class="qq-conflicts">
+      <strong>同一证号有不同状态，请向发证机构核实</strong>
+      <div v-for="conflict in result.summary.conflicts" :key="(conflict.category ?? '') + ':' + conflict.license_no">
+        {{ conflict.license_no }} · {{ conflict.records?.map(row => row.channel + ' ' + statusText(row.status)).join(' / ') || conflict.statuses.map(statusText).join(' / ') }}
+      </div>
+    </div>
     <div class="qq-entity-card-foot">
       <div class="qq-entity-foot-main">
+        <strong v-if="result.filtered_categories?.length" class="qq-small">
+          本次仅查 {{ result.filtered_categories.map(categoryLabel).join('、') }}
+        </strong>
         <span class="qq-small qq-soft">
           生成时间 {{ formatDateTime(result.generated_at) }}
           <template v-if="result.query && result.query !== title"> · 查询词 {{ result.query }}</template>
@@ -139,7 +142,7 @@ async function copyUscc(): Promise<void> {
         <!-- 口径覆盖：口径总数 = 已查 + 按设计未查（来源：后端 summary + skipped） -->
         <span class="qq-entity-coverage">{{ coverageLine }}</span>
       </div>
-      <n-button size="tiny" quaternary @click="openDetail">
+      <n-button size="tiny" quaternary @click="emit('detail')">
         <template #icon>
           <app-icon :icon="DocumentTextOutline" :size="13" />
         </template>
@@ -315,5 +318,9 @@ async function copyUscc(): Promise<void> {
     flex: 1;
     min-width: 0;
   }
+}
+.qq-conflicts { margin-top: 10px; padding: 12px; color: var(--qq-accent); background: var(--qq-accent-soft); border-radius: var(--qq-radius-sm); overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .qq-entity-stats { display: grid; grid-template-columns: repeat(2, 1fr); }
 }
 </style>

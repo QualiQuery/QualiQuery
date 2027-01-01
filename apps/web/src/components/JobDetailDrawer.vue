@@ -20,7 +20,7 @@ import { useJobsStore } from '@/stores/jobs'
 import { useSourcesStore } from '@/stores/sources'
 import { formatDateTime, formatDuration, jobDuration } from '@/utils/datetime'
 import { targetKindLabel } from '@/utils/detect'
-import { errorKindMeta, jobStateMeta, perSourceStateMeta, queryModeLabel } from '@/utils/errors'
+import { errorKindMeta, jobStateMeta, sourceStatus, queryModeLabel } from '@/utils/errors'
 
 import EmptyState from './EmptyState.vue'
 
@@ -52,14 +52,14 @@ const target = computed(() => liveEntry.value?.target ?? job.value?.target ?? nu
 const mode = computed(() => liveEntry.value?.mode ?? job.value?.mode ?? '')
 const createdAt = computed(() => liveEntry.value?.createdAt ?? job.value?.created_at ?? null)
 const finishedAt = computed(() => liveEntry.value?.finishedAt ?? job.value?.finished_at ?? null)
-const totalRecords = computed(() => job.value?.records?.length ?? liveEntry.value?.records?.length ?? 0)
+const totalRecords = computed(() => liveEntry.value?.recordsReady ? liveEntry.value.records.length : job.value?.count ?? job.value?.records?.length ?? 0)
 
 const sourceRows = computed(() =>
   Object.entries(perSource.value).map(([sourceId, status]) => ({
     sourceId,
     status,
     label: sources.label(sourceId),
-    state: perSourceStateMeta(status.state),
+    state: sourceStatus(status),
     errorMeta: status.error ? errorKindMeta(status.error.kind) : null,
   })),
 )
@@ -78,12 +78,14 @@ watch(
     error.value = null
     job.value = null
     try {
-      job.value = await jobs.openJob(id)
+      const current = await jobs.openJob(id)
+      if (props.jobId !== id || !props.show) return
+      job.value = current
       if (!job.value && !liveEntry.value) {
         error.value = '读取作业失败：作业可能已被清理'
       }
     } finally {
-      loading.value = false
+      if (props.jobId === id) loading.value = false
     }
   },
   { immediate: true },
@@ -111,7 +113,7 @@ async function handleRetry(): Promise<void> {
 </script>
 
 <template>
-  <n-drawer :show="show" :width="640" placement="right" @update:show="emit('update:show', $event)">
+  <n-drawer :show="show" width="min(640px, 100vw)" placement="right" @update:show="emit('update:show', $event)">
     <n-drawer-content title="作业详情" closable :native-scrollbar="false">
       <n-spin :show="loading">
         <div class="qq-job-detail">
@@ -127,7 +129,7 @@ async function handleRetry(): Promise<void> {
               </div>
             </div>
 
-            <n-descriptions :column="2" size="small" bordered label-placement="left">
+            <n-descriptions :column="2" size="small" bordered label-placement="top">
               <n-descriptions-item label="作业 ID">
                 <span class="qq-mono">{{ jobId }}</span>
               </n-descriptions-item>
@@ -158,6 +160,7 @@ async function handleRetry(): Promise<void> {
                   </span>
                 </div>
               </div>
+              <p v-if="row.status.hint" class="qq-small">{{ row.status.hint }}</p>
               <div v-if="row.status.error" class="qq-per-source-error">
                 <div class="qq-error-line">
                   <span>{{ row.errorMeta?.label }}</span>
@@ -178,7 +181,7 @@ async function handleRetry(): Promise<void> {
       <template #footer>
         <div class="qq-drawer-foot">
           <span class="qq-small qq-soft">
-            {{ failedIds.length ? `${failedIds.length} 个源失败，可单独重试` : '所有源均已结束' }}
+            {{ failedIds.length ? `${failedIds.length} 个源失败，可单独重试` : stateMeta.label }}
           </span>
           <div class="qq-row" style="gap: 8px">
             <n-button @click="emit('update:show', false)">关闭</n-button>
@@ -289,4 +292,6 @@ async function handleRetry(): Promise<void> {
   width: 100%;
   flex-wrap: wrap;
 }
+.qq-job-detail { overflow-wrap: anywhere; }
+.qq-per-source-main, .qq-drawer-foot { flex-wrap: wrap; }
 </style>

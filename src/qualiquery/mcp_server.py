@@ -29,7 +29,7 @@ from mcp.types import ToolAnnotations
 
 from qualiquery import __version__
 from qualiquery.adapters.registry import all_sources
-from qualiquery.core.categories import all_categories
+from qualiquery.core.categories import all_categories, category_label
 from qualiquery.core.config import config
 from qualiquery.core.db import init_db
 from qualiquery.core.institutions import find_channel, list_institutions
@@ -80,7 +80,7 @@ server = MCPServer(
         "QualiQuery 把国内十来个政府系统的公开查询入口聚合成一层。工具分工："
         "quali_institutions / quali_sources 查「有哪些口径」（查具体主体之前先看这两个）；"
         "quali_query 查一条；quali_batch 批量核对多个主体 × 指定口径；"
-        "quali_entity 一键全查（转发到本地 HTTP 服务的 /api/entity）。"
+        "quali_entity 按输入与所选类别聚合，只有 related=true 且有状态依据才计入主体有效数。"
         "所有工具都返回 JSON 字符串。ok=false 时读 error.kind：bad_request（输入不合口径）、"
         "not_available（口径未接入）、captcha_required（需人工过码，工具无法代替）、"
         "blocked/unavailable/parse_error（源站侧问题）、service_unavailable（本地服务没起）。"
@@ -247,7 +247,9 @@ def _interpret_entity_response(response: httpx.Response, *, url: str) -> dict[st
     name="quali_entity",
     annotations=_READ_ONLY,
     description=(
-        "【一键全查】把一个主体（公司名 / 域名 / 统一社会信用代码）同时打到所有适用口径，"
+        "按公司名、域名或统一社会信用代码查询。categories 可指定 quali_institutions 返回的类别 ID，省略时查询所有适用口径。"
+        "输入域名时会先查询 ICP 主办单位。"
+        "本地索引的 snapshot_as_of 是名录截止日，observed_at 是采集时间。stale 只表示快照超过刷新周期。"
         "返回一份资质档案：每个口径的命中记录、按类别的有效/失效汇总、以及本次没查到的类别。"
         "\n能答：这家主体有哪些证、每个结论来自哪个源、哪些类别本次没命中。"
         "\n无需本地 HTTP 服务：工具直接在当前进程里跑聚合。"
@@ -282,7 +284,7 @@ async def quali_entity(
     if mode not in ("auto", "force_refresh"):
         return _fail(
             "quali_entity", "bad_request", f"mode={mode!r} 不是合法取值",
-            hint="mode 只能是 auto（默认，走整份结果缓存）或 force_refresh（跳过整份缓存）。",
+            hint="mode 只能是 auto（默认）或 force_refresh（实时源跳过缓存，本地索引不自动更新）。",
         )
     fmt = (format or "json").strip().lower()
     if fmt == "markdown":
@@ -292,6 +294,8 @@ async def quali_entity(
 
     known = set(all_categories())
     wanted = [str(item).strip() for item in (categories or []) if str(item).strip()]
+    if categories is not None and (not wanted or len(wanted) != len(categories)):
+        return _fail("quali_entity", "bad_request", "指定类别不能为空。需要查询全部适用口径时请省略 categories。")
     unknown = [item for item in wanted if item not in known]
     if unknown:
         return _fail(
@@ -308,7 +312,10 @@ async def quali_entity(
     try:
         from qualiquery.core.entity import run_entity
 
-        data = await run_entity(value, format=fmt, timeout=timeout_ms / 1000)
+        data = await run_entity(
+            value, format=fmt, timeout=timeout_ms / 1000, total_timeout=timeout_ms / 1000,
+            kind=kind or None, mode=mode, categories=wanted,
+        )
     except Exception as exc:  # noqa: BLE001
         log.exception("quali_entity 聚合失败")
         return _fail(
@@ -318,14 +325,7 @@ async def quali_entity(
             hint="这是本进程内的聚合异常，不是源站问题；可先跑 quali_sources 确认源已注册。",
         )
 
-    if wanted:
-        allowed = set(wanted)
-        data["channels"] = [
-            ch
-            for ch in (data.get("channels") or [])
-            if any(str(r.get("category")) in allowed for r in (ch.get("records") or []))
-        ]
-        data["filtered_categories"] = sorted(allowed)
+    max_records_per_channel = max(0, min(max_records_per_channel, _MAX_CELL_RECORDS))
 
     # 给模型的体积控制：上游记录里最占地方的是 `payload`（原始响应的一半以上）。
     # 模型要的是"有没有、什么号、什么状态、什么时候"，不是整段政府 JSON。
@@ -348,6 +348,8 @@ async def quali_entity(
         "related",
         "match_kind",
         "observed_at",
+        "snapshot_as_of",
+        "stale",
         "confidence",
     )
     for channel in data.get("channels") or []:
@@ -359,7 +361,7 @@ async def quali_entity(
                 records.append(
                     {k: record[k] for k in _KEEP if k in record and record[k] is not None}
                 )
-        entry = dict(channel)
+        entry = _annotate_query(dict(channel))
         entry["records"] = records if include_records else []
         if not include_records:
             entry["records_omitted"] = channel.get("records_count")
@@ -414,7 +416,8 @@ async def quali_sources() -> str:
 )
 async def quali_institutions() -> str:
     items = list_institutions()
-    return _envelope("quali_institutions", True, count=len(items), items=items)
+    return _envelope("quali_institutions", True, count=len(items), items=items,
+                     categories={key: category_label(key) for key in all_categories()})
 
 
 # --------------------------------------------------------------------------- 查询工具
@@ -499,7 +502,7 @@ async def quali_query(
 def _parse_target_specs(targets: list[str] | None) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """把 ``miit/icp_web`` 这类口径写法解析成可执行的 (institution, channel)。"""
     requested = [str(item).strip() for item in (targets or []) if str(item).strip()]
-    if not requested:
+    if targets is None:
         requested = ["miit/icp_web"]
     valid: list[dict[str, Any]] = []
     invalid: list[dict[str, str]] = []
@@ -557,11 +560,12 @@ async def quali_batch(
 ) -> str:
     # `pairs` 是文档里写下过的写法（[{"institution":"miit","channel":"icp_web"}]）。
     # 之前只在文档里出现、代码不认，于是静默跑成默认口径——这种"静默错"比报错更伤。
-    if pairs and not targets:
+    if pairs is not None and not targets:
+        if not pairs or any(not p.get("institution", "").strip() or not p.get("channel", "").strip() for p in pairs):
+            return _fail("quali_batch", "bad_request", "pairs 需为非空列表，每一项都要填写 institution 和 channel。")
         targets = [
             f"{p.get('institution')}/{p.get('channel')}"
             for p in pairs
-            if p.get("institution") and p.get("channel")
         ]
     started = time.perf_counter()
     if mode not in ("auto", "force_refresh"):
@@ -624,6 +628,7 @@ async def quali_batch(
                     "error": {"kind": "internal", "message": f"{type(exc).__name__}: {exc}"},
                     "elapsed_ms": int((time.perf_counter() - cell_started) * 1000),
                 }
+        result = _annotate_query(result)
         records = result.get("records") or []
         error = result.get("error")
         payload: dict[str, Any] = {
@@ -638,6 +643,9 @@ async def quali_batch(
             "error": error,
             "hint": result.get("hint"),
         }
+        for key in ("partial", "outcome", "pagination", "failed_paths", "stale_count"):
+            if key in result:
+                payload[key] = result[key]
         if error:
             payload["hint"] = (error.get("hint") if isinstance(error, dict) else None) or payload["hint"]
         if include_records and records and per_cell:
@@ -650,13 +658,14 @@ async def quali_batch(
         cells = await asyncio.gather(*(cell(value, spec) for spec in specs))
         matrix.append({"value": value, "cells": list(cells)})
 
-    ok_cells = empty_cells = error_cells = records_total = 0
+    ok_cells = empty_cells = error_cells = records_total = partial_cells = 0
     by_target: dict[str, dict[str, int]] = {
         spec["target"]: {"ok": 0, "empty": 0, "error": 0, "records": 0} for spec in specs
     }
     for row in matrix:
         for item in row["cells"]:
             stats = by_target[item["target"]]
+            partial_cells += int(bool(item.get("partial")))
             if not item.get("ok"):
                 error_cells += 1
                 stats["error"] += 1
@@ -680,7 +689,8 @@ async def quali_batch(
             "empty_cells": empty_cells,
             "error_cells": error_cells,
             "records_total": records_total,
-            "partial": error_cells > 0,
+            "partial_cells": partial_cells,
+            "partial": bool(error_cells or partial_cells or values_truncated or targets_truncated or invalid_targets),
             "elapsed_ms": int((time.perf_counter() - started) * 1000),
             "by_target": by_target,
         },

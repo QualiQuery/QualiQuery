@@ -18,7 +18,7 @@ const USCC_PATTERN = /^[0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10}$/
 
 // 京ICP备12345678号-1 / 粤B2-20000001 / 京ICP证030173号
 const LICENCE_PATTERN =
-  /^(?:[\u4e00-\u9fa5]{1,6})?(?:ICP|icp)[备证]?\s?\d{4,12}号?(?:-\d{1,4})?$|^[A-Z]{2,4}[- ]?[A-Z]?\d{6,14}$/i
+  /(?:ICP[备证]?|网文|网信算备|字|证|备|第|公网安备)[\[(〔（［A-Z\d－—–-]*\d{3,}|[AB]\d[－—–-]\d{6,}|[A-Z]{2,4}[－—–-]?[A-Z]?\d{6,14}|\d{3,}号(?:-\d+)?$/i
 
 const DOMAIN_PATTERN =
   /^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/i
@@ -40,17 +40,17 @@ export function detectTarget(raw: string): ResolvedTarget {
 
   const compact = value.replace(/\s+/g, '')
 
-  if (USCC_PATTERN.test(compact)) {
+  if (USCC_PATTERN.test(compact.toUpperCase())) {
     return { kind: 'uscc', normalized: compact.toUpperCase(), confidence: 'high' }
-  }
-
-  if (LICENCE_PATTERN.test(compact) || /ICP[备证]/i.test(compact)) {
-    return { kind: 'license_no', normalized: compact, confidence: 'high' }
   }
 
   const domain = normalizeDomain(value)
   if (!CJK.test(domain) && DOMAIN_PATTERN.test(domain)) {
     return { kind: 'domain', normalized: domain, confidence: 'high' }
+  }
+
+  if (LICENCE_PATTERN.test(compact) && !/(公司|集团|企业|中心)$/.test(compact)) {
+    return { kind: 'license_no', normalized: compact, confidence: 'high' }
   }
 
   // 明确以 APP 结尾的短名，按 APP 名称处理

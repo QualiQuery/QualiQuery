@@ -236,7 +236,7 @@ class MctCultureAdapter(Adapter):
         "公示子站 gs.ccm.mct.gov.cn 只覆盖部分记录，取不到时退回平台详情字段（无发证机关/法定代表人）",
         "检索参数用国密 SM4-ECB 包装；无验证码、无登录态",
     )
-    version = "1"
+    version = "2"
 
     @classmethod
     def default_params(cls) -> dict[str, Any]:
@@ -471,6 +471,7 @@ class MctCultureAdapter(Adapter):
             license_no_raw=license_no,
             scope=name or None,
             status=license_status(expires_at, now=ctx.now),
+            status_basis="expiry" if expires_at else "hit",
             issued_at=issued_at,
             expires_at=expires_at,
             authority=rich.get("发证机关") or None,

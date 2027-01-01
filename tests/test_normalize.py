@@ -114,3 +114,17 @@ def test_split_domain_rejects_non_hosts() -> None:
     assert split_domain("深圳市腾讯计算机系统有限公司") is None
     assert split_domain("randomword") is None
     assert split_domain("") is None
+
+
+@pytest.mark.parametrize("name", ["青岚数字科技有限公司", "海川设备集团", "东方证券", "第七号工作室", "123号数字科技有限公司"])
+def test_company_names_do_not_look_like_licences(name):
+    assert parse_target(name).kind == TargetKind.ENTITY_NAME
+
+
+@pytest.mark.parametrize("number", ["合字 B2-20240057", "B1.B2-20235799", "粤B2-20000001", "京公网安备11000002000001号", "网信算备110000001234501号"])
+def test_licence_markers_need_a_number(number):
+    assert parse_target(number).kind == TargetKind.LICENSE_NO
+
+
+def test_domain_with_number_stays_domain():
+    assert parse_target("https://icp123456.example/京ICP证030173号").kind == TargetKind.DOMAIN

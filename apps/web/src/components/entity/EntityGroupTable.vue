@@ -92,14 +92,15 @@ function sourceLine(): string {
           {{ group.channels.length }} 个口径
         </span>
         <!-- 主体核对提示：本组混进了模糊匹配带回来的、别家公司的记录 -->
-        <span v-if="hasUnrelated" class="qq-group-warn" :title="`本组 ${group.unrelatedCount} 条记录的主体名里没有你查的那个词`">
+        <span v-if="hasUnrelated" class="qq-group-warn" :title="`本组 ${group.unrelatedCount} 条需确认主体归属`">
           <app-icon :icon="WarningOutline" :size="12" tone="accent" />
-          本组 {{ group.unrelatedCount }} 条是非精确匹配，请核对主体名
+          本组 {{ group.unrelatedCount }} 条主体待核
         </span>
       </div>
       <span class="qq-small qq-soft">最慢口径 {{ formatDuration(group.slowestMs) }}</span>
     </div>
 
+    <n-tag v-if="group.channels.some(channel => channel.partial)" size="small" type="warning">部分结果，请留意覆盖范围</n-tag>
     <div class="qq-group-channels">
       <n-tag
         v-for="chip in channelSummary()"
@@ -113,6 +114,10 @@ function sourceLine(): string {
       </n-tag>
       <span class="qq-small qq-soft">来源：{{ sourceLine() }}</span>
     </div>
+
+    <template v-for="item in group.channels" :key="item.key">
+      <p v-if="item.notice" class="qq-notice">{{ item.channel }} · {{ item.notice }}</p>
+    </template>
 
     <result-table
       v-if="hasRelated"
@@ -133,11 +138,11 @@ function sourceLine(): string {
       <div class="qq-group-unrelated-head">
         <span class="qq-unrelated-tag">
           <app-icon :icon="WarningOutline" :size="11" tone="accent" />
-          非精确匹配
+          主体待核
         </span>
         <b>{{ unrelatedRows.length }} 条 · {{ group.institution }}</b>
         <span class="qq-small qq-soft">
-          上游是模糊检索，这些记录的主体名里没有你查的那个词 —— 可能是同集团的其它公司，请逐条核对
+          仅凭产品名称、简称或近似名称无法确认主体归属
         </span>
       </div>
       <result-table
@@ -157,6 +162,7 @@ function sourceLine(): string {
 </template>
 
 <style scoped>
+.qq-notice { margin: 8px 0; color: var(--qq-text-dim); font-size: 12px; overflow-wrap: anywhere; }
 .qq-group-card {
   border-radius: var(--qq-radius);
 }

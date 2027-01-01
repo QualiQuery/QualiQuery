@@ -50,9 +50,11 @@ def test_to_draft_without_license_lowers_confidence():
     assert draft.confidence == 0.8
 
 
-def test_to_draft_black_record_is_revoked():
+def test_to_draft_black_record_does_not_imply_revocation():
     draft = MiitIcpAdapter._to_draft({"domainName": "bad.example", "mainLicence": "x"}, is_black=True, black_semantics="listed")
-    assert draft.status == "revoked"
+    assert draft.status == "unknown"
+    assert draft.status_basis == "hit"
+    assert draft.payload["qualiquery_result"]["semantic"] == "listed"
 
 
 def test_to_draft_black_not_listed_is_explicit_and_low_confidence():

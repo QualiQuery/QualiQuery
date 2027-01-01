@@ -7,7 +7,7 @@ import { NAlert, NButton, NCard, NSpin, NTabPane, NTabs, NTag, useMessage } from
 import { ArrowUndoOutline, CodeSlashOutline, RefreshOutline, SaveOutline } from '@vicons/ionicons5'
 
 import { ApiError, USE_MOCK, configApi, http } from '@/api'
-import type { ConfigGroup, ConfigObject, ConfigValue } from '@/api/types'
+import type { ConfigGroup, ConfigObject, ConfigValue, McpHttpStatus } from '@/api/types'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LogConsole from '@/components/LogConsole.vue'
@@ -41,6 +41,17 @@ const saving = ref(false)
 const error = ref<string | null>(null)
 /** 上次保存返回 restart_required：页面顶部常驻一条提示，直到重新读取 */
 const restartNeeded = ref(false)
+const mcpHttp = ref<McpHttpStatus>()
+// 状态与已保存的配置对应，尚未保存的开关不能改变服务运行提示。
+const mcpFailed = computed(() =>
+  Boolean(mcpHttp.value && !mcpHttp.value.running &&
+    (mcpHttp.value.error || original.value?.mcp?.enable === true)),
+)
+const mcpTitle = computed(() => {
+  if (!mcpHttp.value) return '当前后端未提供 MCP HTTP 运行状态'
+  if (mcpFailed.value) return 'MCP HTTP 未启动'
+  return mcpHttp.value.running ? 'MCP HTTP 运行中' : 'MCP HTTP 已关闭'
+})
 
 /*
  * 运行形态：同一份前端既服务网页服务端，也服务桌面客户端。
@@ -253,6 +264,7 @@ async function load(): Promise<void> {
   error.value = null
   try {
     const response = await configApi.get()
+    mcpHttp.value = response.mcp_http
     config.value = response.config
     original.value = clone(response.config)
     draft.value = clone(response.config)
@@ -280,10 +292,16 @@ async function save(): Promise<void> {
   if (!draft.value) return
   saving.value = true
   try {
-    const response = await configApi.update(draft.value)
-    original.value = clone(draft.value)
+    const submitted = clone(draft.value)
+    const response = await configApi.update(submitted)
+    original.value = submitted
+    mcpHttp.value = response.mcp_http
     restartNeeded.value = Boolean(response.restart_required)
-    message.success('配置已保存')
+    if (mcpFailed.value) {
+      message.warning('配置已保存，但 MCP HTTP 未启动。请查看「MCP」页的运行状态。')
+    } else {
+      message.success('配置已保存')
+    }
   } catch (cause) {
     message.error(cause instanceof ApiError ? cause.message : '保存配置失败')
   } finally {
@@ -321,7 +339,7 @@ onBeforeUnmount(() => {
   <div class="qq-page">
     <page-header
       title="设置"
-      subtitle="配置读写走 GET / PUT /api/config，只有后端 editable 白名单里的字段可改；「外观」是本地偏好，不走接口。"
+      subtitle="外观偏好仅保存在本机。其他设置在点击「保存配置」后生效。"
     >
       <div class="settings-status">
         <n-tag size="small" :bordered="false" :type="dirty ? 'warning' : 'default'">
@@ -388,6 +406,28 @@ onBeforeUnmount(() => {
               </span>
             </template>
 
+            <n-alert
+              v-if="section.key === 'mcp'"
+              :type="mcpFailed ? 'warning' : mcpHttp?.running ? 'success' : 'info'"
+              :title="mcpTitle"
+              class="mcp-status"
+            >
+              <template v-if="mcpFailed">
+                <div>{{ mcpHttp?.error || '服务暂不可用。请检查端口与运行日志。' }}</div>
+                <div v-if="mcpHttp?.error?.includes('缺少 MCP 依赖')">
+                  <template v-if="desktopProfile">请安装包含 MCP 组件的新版桌面客户端。</template>
+                  <template v-else>请为服务安装 <code>qualiquery[mcp]</code> 依赖并重启。使用 Docker 时请重新构建包含该依赖的镜像。</template>
+                </div>
+                <div v-else>如果端口已占用，请更换端口并保存，再同步客户端连接地址。</div>
+              </template>
+              <template v-else-if="mcpHttp?.running">
+                服务所在环境的回环地址为 <code>{{ mcpHttp.url }}</code>。更换端口后请同步客户端地址。
+              </template>
+              <template v-else-if="mcpHttp">启用并保存后，本机客户端可通过 HTTP 连接。</template>
+              <template v-else>请检查后端版本。使用 stdio 的客户端不依赖此开关。</template>
+              <div v-if="sectionDirty('mcp')">以上为当前运行状态。修改将在保存后应用。</div>
+            </n-alert>
+
             <settings-section
               :section-key="section.key"
               :label="section.label"
@@ -426,6 +466,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.mcp-status {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+
 .settings-status {
   display: flex;
   align-items: center;

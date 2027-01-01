@@ -42,12 +42,21 @@ export function confidenceTone(confidence: number | null | undefined): 'success'
 const STATUS_TEXT: Record<string, string> = {
   valid: '有效',
   expired: '已过期',
-  revoked: '已吊销',
+  revoked: '已注销 / 吊销',
+  hit: '仅命中',
   cancelled: '已注销',
   pending: '待审核',
   unknown: '未知',
   not_listed: '未列入（本次观测）',
   not_found: '无记录',
+}
+
+/** 保留原字段供复核，缺依据的状态不能作为已核验的结论展示。 */
+export function supportedStatus(record: { status: string | null; status_basis?: string | null }): string {
+  const status = record.status || 'unknown'
+  if (['valid', 'expired', 'revoked', '有效'].includes(status) &&
+      !['source', 'expiry'].includes(record.status_basis ?? '')) return 'hit'
+  return status === 'unknown' && record.status_basis === 'hit' ? 'hit' : status
 }
 
 /** 后端可能给英文枚举（valid/expired），统一翻成中文展示 */

@@ -705,7 +705,7 @@ MCP 走 `core/service.py` 的同一份实现，所以「AI 客户端查到的」
 | `quali_query` | `value`, `institution="miit"`, `channel="icp_web"`, `mode="auto"` | 与 `POST /api/quick/...` 完全一致的结构 |
 | `quali_entity` | `key` | 主体资质矩阵（记录 + 命中来源 + 未接入类别） |
 
-启动：`qualiquery mcp`（stdio）/ `qualiquery mcp-http`（streamable-http，默认 :16182）。
+启动：`qualiquery serve` 在 `mcp.enable=true`（默认）时同进程内嵌 streamable-HTTP（`127.0.0.1:16182/mcp`，可在设置页实时开关/改端口，由 `/api/config` 热应用）；也保留 `qualiquery mcp`（stdio）/ `qualiquery mcp-http`（独立进程，默认 `127.0.0.1:16182`）。
 
 **实现注意**：当前环境是 mcp 2.x，入口类是 `MCPServer`（`from mcp.server.mcpserver import MCPServer`），v1 的 `FastMCP` 已改名——按旧文档写会直接 `ModuleNotFoundError`。
 

@@ -243,7 +243,7 @@ class SamrFoodAdapter(Adapter):
         "默认只给前 3 条补（params.detail_limit 可调），每条详情多 2 次请求（回发 302 + 详情页 GET）",
         "详情页取不到时降级为列表字段并记 payload.detail_failed=true，不影响整次查询的其余记录",
     )
-    version = "2"
+    version = "3"
 
     @classmethod
     def default_params(cls) -> dict[str, Any]:
@@ -367,6 +367,7 @@ class SamrFoodAdapter(Adapter):
             license_no_raw=row["license_no"],
             scope=row["producer"] or rich.get("producer") or None,
             status=status_of(expires_at, now_ts),
+            status_basis="expiry" if expires_at else "hit",
             issued_at=issued_at,
             expires_at=expires_at,
             authority=rich.get("authority") or None,

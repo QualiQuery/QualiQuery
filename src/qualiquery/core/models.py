@@ -19,7 +19,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -36,6 +36,7 @@ class QueryHistory(Base):
     """参考项目 ``icp_history.db`` 的等价物（单条查询留痕）。"""
 
     __tablename__ = "query_history"
+    __table_args__ = {"sqlite_autoincrement": True}  # 已删除的快照链接不能指向另一份新报告。
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     type: Mapped[str] = mapped_column(String(16), index=True)
@@ -65,7 +66,7 @@ class Job(Base):
 
 
 class Observation(Base):
-    """一次取数的完整证据：原始响应、指纹、时间（DESIGN §7）。"""
+    """一次取数的证据。summary.evidence_kind 标注指纹对应的材料。"""
 
     __tablename__ = "observations"
 
@@ -96,6 +97,7 @@ class LicenseRecord(Base):
     license_no_normalized: Mapped[str] = mapped_column(String(128), default="", index=True)
     scope: Mapped[str | None] = mapped_column(Text, default=None)
     status: Mapped[str] = mapped_column(String(16), default="unknown")
+    status_basis: Mapped[str] = mapped_column(String(16), default="hit", server_default="hit")
     issued_at: Mapped[str | None] = mapped_column(String(32), default=None)
     expires_at: Mapped[str | None] = mapped_column(String(32), default=None)
     authority: Mapped[str | None] = mapped_column(String(128), default=None)
@@ -122,11 +124,6 @@ class IndexEntry(Base):
 
     # 复合索引：查询永远是「某个源 + 某个值」。只建单列 source_id 时，SQLite 会先扫
     # 该源的全部行再过滤（实测 50ms+，因为发放名单占了整表的 95%），复合索引才能直接定位。
-    __table_args__ = (
-        Index("ix_index_src_license", "source_id", "license_no_normalized"),
-        Index("ix_index_src_name", "source_id", "entity_name_norm"),
-    )
-
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
     source_id: Mapped[str] = mapped_column(String(64), index=True)
     category: Mapped[str] = mapped_column(String(32), index=True)
@@ -143,7 +140,12 @@ class IndexEntry(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
     __table_args__ = (
-        UniqueConstraint("source_id", "license_no_raw", name="uq_index_source_license"),
+        # 无编号的名录按主体去重，空串不能成为整批机构共用的编号。
+        Index("uq_index_number", "source_id", "category", "license_no_raw",
+              unique=True, sqlite_where=text("license_no_raw <> ''")),
+        Index("uq_index_unnumbered", "source_id", "category", "entity_key",
+              unique=True, sqlite_where=text("license_no_raw = ''")),
+        Index("ix_index_src_license", "source_id", "license_no_normalized"),
         Index("ix_index_name", "source_id", "entity_name_norm"),
     )
 

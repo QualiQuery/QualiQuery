@@ -74,4 +74,4 @@ if __name__ == "__main__":
         asyncio.run(asyncio.wait_for(main(), timeout=150))
     except Exception as exc:  # noqa: BLE001
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from None

@@ -13,7 +13,6 @@ import {
 
 import type { EntityLookupResponse } from '@/api/types'
 import AppIcon from '@/components/AppIcon.vue'
-import { useSourcesStore } from '@/stores/sources'
 import { formatDateTime, formatDuration } from '@/utils/datetime'
 
 import { buildOverview } from './grouping'
@@ -41,12 +40,9 @@ const props = withDefaults(
 
 const emit = defineEmits<{ (event: 'toggle-unrelated'): void }>()
 
-const sources = useSourcesStore()
 const overview = computed(() => buildOverview(props.result))
 const maxCount = computed(() => overview.value.byCategory.reduce((max, item) => Math.max(max, item.count), 0) || 1)
 
-/** 数据源（适配器）数：只来自 `/api/sources`，取不到就不显示这一行 */
-const sourceCount = computed(() => sources.items.length)
 </script>
 
 <template>
@@ -63,7 +59,7 @@ const sourceCount = computed(() => sources.items.length)
       </div>
       <div class="qq-overview-stat">
         <span class="qq-overview-num is-success">{{ overview.validCount }}</span>
-        <span class="qq-overview-label">有效</span>
+        <span class="qq-overview-label">已核验有效</span>
       </div>
       <div class="qq-overview-stat">
         <span class="qq-overview-num is-danger">{{ overview.revokedCount }}</span>
@@ -71,7 +67,7 @@ const sourceCount = computed(() => sources.items.length)
       </div>
       <div class="qq-overview-stat">
         <span class="qq-overview-num">{{ overview.queried }}</span>
-        <span class="qq-overview-label">已查口径</span>
+        <span class="qq-overview-label">查询任务</span>
       </div>
       <div class="qq-overview-stat">
         <span class="qq-overview-num is-success">{{ overview.ok }}</span>
@@ -79,7 +75,7 @@ const sourceCount = computed(() => sources.items.length)
       </div>
       <div class="qq-overview-stat">
         <span class="qq-overview-num is-accent">{{ overview.skipped }}</span>
-        <span class="qq-overview-label">按设计未查询</span>
+        <span class="qq-overview-label">未查询</span>
       </div>
     </div>
 
@@ -87,25 +83,17 @@ const sourceCount = computed(() => sources.items.length)
     <div class="qq-overview-def">
       <div class="qq-overview-def-head">
         <app-icon :icon="InformationCircleOutline" :size="12" tone="soft" />
-        <span>口径怎么算</span>
+        <span>本次查询范围</span>
       </div>
       <ul class="qq-overview-def-list">
         <li>
-          口径总数 = 已查 <b>{{ overview.queried }}</b> + 按设计未查 <b>{{ overview.skipped }}</b> =
-          <b>{{ overview.total }}</b>
+          {{ overview.queried }} 个查询任务，另跳过 {{ overview.skipped }} 项。共享索引的口径可合并查询。
         </li>
         <li>
-          有返回 <b>{{ overview.ok }}</b> · 失败 <b>{{ overview.failed }}</b> · 应答但无记录
-          <b>{{ overview.negative }}</b>
+          有返回 <b>{{ overview.ok }}</b> · 失败 <b>{{ overview.failed }}</b>
+          <br />结果不完整 <b>{{ overview.partial }}</b> · 未命中 <b>{{ overview.negative }}</b>
         </li>
-        <li class="qq-soft">
-          记录数、有返回口径数取后端 <span class="qq-mono">summary</span>；清单取
-          <span class="qq-mono">channels</span> / <span class="qq-mono">skipped</span>。
-        </li>
-        <li v-if="sourceCount" class="qq-soft">
-          数据源 <b>{{ sourceCount }}</b> 个是后端适配器数（<span class="qq-mono">/api/sources</span>），
-          与「口径」不是一回事：一个口径可能由一个或多个数据源承担。
-        </li>
+        <li class="qq-soft">已核验有效只统计主体匹配、状态无冲突、有源站状态或有效期依据的记录。</li>
       </ul>
     </div>
 
@@ -114,11 +102,11 @@ const sourceCount = computed(() => sources.items.length)
       <div class="qq-overview-unrelated-main">
         <app-icon :icon="WarningOutline" :size="13" tone="accent" />
         <span>
-          可能不相关 <b>{{ overview.unrelatedCount }}</b> 条
+          主体待核 <b>{{ overview.unrelatedCount }}</b> 条
         </span>
       </div>
       <p class="qq-small qq-soft">
-        上游模糊匹配带回来的记录，主体名里没有你查的那个词；没有隐藏，但请逐条核对。
+        请核对主体全称与信用代码。待核记录不计入已核验有效数量。
       </p>
       <button type="button" class="qq-overview-unrelated-btn" @click="emit('toggle-unrelated')">
         <app-icon :icon="FunnelOutline" :size="12" :tone="unrelatedOnly ? 'primary' : 'accent'" />
@@ -139,7 +127,7 @@ const sourceCount = computed(() => sources.items.length)
           </div>
         </li>
       </ul>
-      <p v-else class="qq-small qq-soft">该主体在已接入的口径里没有命中任何记录。</p>
+      <p v-else class="qq-small qq-soft">本次没有可展示的资质记录。</p>
     </div>
 
     <div class="qq-overview-block">
@@ -148,8 +136,8 @@ const sourceCount = computed(() => sources.items.length)
         <span>耗时</span>
       </div>
       <div class="qq-overview-times">
-        <span class="qq-overview-time-main">{{ formatDuration(overview.slowestMs) }}</span>
-        <span class="qq-small qq-soft">并行口径，取最慢的一个（≈ 用户实际等待）</span>
+        <span class="qq-overview-time-main">{{ formatDuration(result.elapsed_ms ?? overview.slowestMs) }}</span>
+        <span class="qq-small qq-soft">{{ result.elapsed_ms == null ? '最慢口径耗时' : '本次聚合总耗时' }}</span>
       </div>
     </div>
 

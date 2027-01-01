@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import delete, func, select
+from sqlalchemy import JSON, delete, func, select, type_coerce
 
 from qualiquery import __version__
 from qualiquery.adapters.registry import all_sources
@@ -17,6 +17,7 @@ from qualiquery.core.config import active_profile, config, reload_config, store
 from qualiquery.core.db import session_scope
 from qualiquery.core.indexer import index_stats, refresh_source
 from qualiquery.core.logbuf import log_buffer
+from qualiquery.core.mcp_http_runtime import runtime as mcp_http_runtime
 from qualiquery.core.models import QueryHistory, SourceState
 from qualiquery.core.ratelimit import limiter
 from qualiquery.core.security import hash_password, is_hashed
@@ -60,12 +61,17 @@ async def history(
     type: str | None = None,
 ) -> dict:
     async with session_scope() as session:
-        stmt = select(QueryHistory).order_by(QueryHistory.created_at.desc())
+        # Keep the large archived report out of list responses and the Python heap.
+        stmt = select(
+            QueryHistory.id, QueryHistory.type, QueryHistory.keyword, QueryHistory.result_count,
+            QueryHistory.created_at,
+            type_coerce(func.json_remove(QueryHistory.payload, "$._snapshot_v1"), JSON).label("payload"),
+        ).order_by(QueryHistory.created_at.desc(), QueryHistory.id.desc())
         count_stmt = select(func.count(QueryHistory.id))
         if type:
             stmt = stmt.where(QueryHistory.type == type)
             count_stmt = count_stmt.where(QueryHistory.type == type)
-        rows = (await session.scalars(stmt.limit(limit).offset(offset))).all()
+        rows = (await session.execute(stmt.limit(limit).offset(offset))).all()
         total = (await session.scalar(count_stmt)) or 0
     return {
         "items": [
@@ -109,6 +115,7 @@ async def get_config(_user: str | None = Depends(require_auth)) -> dict:
     return {
         "config": store.public(),
         "profile": profile,
+        "mcp_http": mcp_http_runtime.status(),
         "editable": [
             "system",
             "captcha",
@@ -150,8 +157,10 @@ async def put_config(payload: ConfigUpdate, _user: str | None = Depends(require_
         raise HTTPException(status_code=400, detail=f"配置校验失败：{exc}") from exc
     reload_config()
     limiter.configure_global(new.system.global_concurrency)
+    # MCP 开关与端口无需重启主服务：立即对齐内嵌 HTTP MCP 的运行状态。
+    await mcp_http_runtime.apply(new.mcp.enable, new.mcp.port)
     restart_required = (old.system.host, old.system.port) != (new.system.host, new.system.port)
-    return {"ok": True, "restart_required": restart_required}
+    return {"ok": True, "restart_required": restart_required, "mcp_http": mcp_http_runtime.status()}
 
 
 @router.get("/logs/recent")

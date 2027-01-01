@@ -25,9 +25,9 @@ import type { EntityCoverage } from './grouping'
  * 「什么都没有」，不知道下一步该干什么，也不知道「没有」到底能信几分。
  *
  * 现在只留一张卡，把三件事说清楚：
- * 1. 结论只有一句：本次没有查到任何资质；
+ * 1. 结论只有一句：本次没有匹配记录；
  * 2. 三种可能原因分开展示（`0 条` 不等于 `没有资质`）；
- * 3. 两个出口：去机构速查页逐个试 / 展开未取到清单。
+ * 3. 两个出口：去机构速查页逐个试 / 展开覆盖明细。
  */
 const props = defineProps<{
   /** 主体名（解析出来的名字，不是原始查询词） */
@@ -66,7 +66,7 @@ function openQuickHome(): void {
         <app-icon :icon="BanOutline" :size="18" tone="soft" />
       </span>
       <div class="qq-zero-copy">
-        <h3 class="qq-zero-title">本次没有查到任何资质</h3>
+        <h3 class="qq-zero-title">本次没有可展示的资质记录</h3>
         <p class="qq-zero-sub">
           <span class="qq-mono">{{ subject || query }}</span>
           <template v-if="subject && subject !== query"> · 查询词 <span class="qq-mono">{{ query }}</span></template>
@@ -75,8 +75,7 @@ function openQuickHome(): void {
     </div>
 
     <p class="qq-zero-lede">
-      「0 条」只说明<strong>这次没查到</strong>，不等于<strong>这家公司没有资质</strong>。下面三种情况都长这样，
-      按顺序排查一遍最省时间：
+      仅凭「0 条」无法判断企业是否持证。请检查以下三项。
     </p>
 
     <ol class="qq-zero-reasons">
@@ -84,11 +83,10 @@ function openQuickHome(): void {
         <div class="qq-zero-reason-head">
           <app-icon :icon="SearchOutline" :size="13" tone="primary" />
           <b>名称写法对不上</b>
-          <span v-if="looksLikeShortName" class="qq-zero-tag">最可能</span>
+          <span v-if="looksLikeShortName" class="qq-zero-tag">建议核对</span>
         </div>
         <p>
-          你输入的是简称（{{ query }}）。各站点都按<strong>营业执照全称</strong>检索：
-          换成全称「XX 有限公司」或者 18 位统一社会信用代码，命中率会明显不同。
+          如使用简称，请改用营业执照上的企业全称。也可尝试 18 位统一社会信用代码。
         </p>
       </li>
       <li>
@@ -97,19 +95,19 @@ function openQuickHome(): void {
           <b>站点拦截 / 需要人工</b>
         </div>
         <p>
-          本次 {{ coverage.queried }} 个口径里，{{ coverage.ok }} 个正常应答（其中 {{ negativeCount }} 个是「查过了没有记录」），
+          本次 {{ coverage.queried }} 个任务中，{{ coverage.ok }} 个有返回，{{ negativeCount }} 个未命中，
+          <template v-if="coverage.partial">{{ coverage.partial }} 个结果不完整，</template>
           <template v-if="coverage.failed">{{ coverage.failed }} 个失败，</template>
-          另有 {{ coverage.skipped }} 项按设计没跑。被风控拦截的口径会假装「查过了」，这类空结果不能当成「没有资质」。
+          另有 {{ coverage.skipped }} 项未查询。请查看下方各项的具体原因。
         </p>
       </li>
       <li>
         <div class="qq-zero-reason-head">
           <app-icon :icon="ListOutline" :size="13" tone="soft" />
-          <b>本来就还没有</b>
+          <b>数据覆盖范围有限</b>
         </div>
         <p>
-          新注册、未开展相关业务、或业务不需要行政许可的主体，确实一条记录都不会有。
-          这种情况值得去「机构速查」按主管部门逐个确认一次。
+          部分来源只覆盖特定地区或历史批次。检查快照日期和索引状态，必要时到主管机构核对。
         </p>
       </li>
     </ol>
@@ -125,10 +123,10 @@ function openQuickHome(): void {
         <template #icon>
           <app-icon :icon="ListOutline" :size="14" />
         </template>
-        {{ missingOpen ? '收起未取到清单' : '查看未取到清单' }}
+        {{ missingOpen ? '收起覆盖明细' : '查看覆盖明细' }}
       </n-button>
       <span class="qq-small qq-soft">
-        口径：已查 {{ coverage.queried }} + 未查 {{ coverage.skipped }} = {{ coverage.total }}
+        查询任务 {{ coverage.queried }} 个 · 跳过 {{ coverage.skipped }} 项
       </span>
     </div>
   </n-card>

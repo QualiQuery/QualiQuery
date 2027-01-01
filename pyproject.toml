@@ -1,14 +1,14 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "qualiquery"
-version = "0.1.4"
+version = "0.1.5"
 description = "国内资质证照查询的一站式聚合层：一个输入框，一张资质矩阵，一条证据链"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
 dependencies = [
   "fastapi>=0.110",
   "uvicorn[standard]>=0.27",
@@ -47,7 +47,7 @@ Issues = "https://github.com/QualiQuery/QualiQuery/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-qualiquery = ["py.typed", "skills/qualiquery/SKILL.md"]
+qualiquery = ["py.typed", "skills/qualiquery/SKILL.md", "web_dist/*", "web_dist/assets/*", "web_dist/brand/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

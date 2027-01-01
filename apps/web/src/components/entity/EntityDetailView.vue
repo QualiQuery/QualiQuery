@@ -195,7 +195,7 @@ watch(entityKey, load)
           <span v-if="entity.sources_hit.length === 0" class="qq-small qq-soft">暂无</span>
           <template v-if="missingLabels.length">
             <span class="qq-entity-divider" />
-            <span class="qq-small qq-soft">已接入但未命中：</span>
+            <span class="qq-small qq-soft">已接入但本地暂无记录：</span>
             <n-tag v-for="label in missingLabels" :key="label" size="small" :bordered="false">{{ label }}</n-tag>
           </template>
         </div>

@@ -46,9 +46,9 @@ async def main() -> int:
                     console_errors: list[str] = []
                     page_errors: list[str] = []
                     bad_responses: list[str] = []
-                    page.on("console", lambda message: console_errors.append(message.text) if message.type == "error" else None)
-                    page.on("pageerror", lambda error: page_errors.append(str(error)))
-                    page.on("response", lambda response: bad_responses.append(f"{response.status} {response.url}") if response.status >= 500 else None)
+                    page.on("console", lambda message, errors=console_errors: errors.append(message.text) if message.type == "error" else None)
+                    page.on("pageerror", lambda error, errors=page_errors: errors.append(str(error)))
+                    page.on("response", lambda response, errors=bad_responses: errors.append(f"{response.status} {response.url}") if response.status >= 500 else None)
                     entry: dict[str, object] = {"viewport": viewport_name, "route": route}
                     try:
                         response = await page.goto(BASE + route, wait_until="domcontentloaded", timeout=20_000)

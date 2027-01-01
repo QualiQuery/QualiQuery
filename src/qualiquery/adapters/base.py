@@ -62,11 +62,6 @@ class LicenseDraft:
     # source：适配器按源站字段算过；expiry：按 expires_at 与今天比；hit：只是命中，没有依据
     status_basis: str = "hit"
 
-    def __post_init__(self) -> None:
-        # 只要适配器显式给了状态，就认为它算过（basis=source）；没给就是 hit。
-        if self.status is not None and self.status_basis == "hit":
-            self.status_basis = "source"
-
     @property
     def license_no_normalized(self) -> str:
         return normalize_license_no(self.license_no_raw)
@@ -108,6 +103,9 @@ class LookupContext:
     job_id: str | None = None
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
     logger: logging.Logger = field(default_factory=lambda: logging.getLogger("qualiquery.adapter"))
+    # 与本次查询绑定，避免在共享适配器上存放上一位用户的分页和失败信息。
+    pagination: dict[str, Any] | None = None
+    failed_paths: list[str] = field(default_factory=list)
 
     @property
     def entity_key(self) -> str:

@@ -2,6 +2,41 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义参考 SemVer。
 
+## [Unreleased] · 0.1.5 开发版
+
+### 安装和演示
+
+- 新增 `scripts/build_wheel.py`。CI 构建含 Web 资源与 Skill 的 Python 安装包，并在独立环境中对安装后的包运行 MCP 和浏览器检查。
+- 新增 Windows 便携版构建与验收，内置广电 XLSX 名录解析。桌面安装器明确映射 Web 资源目录，冻结后端兼容旧目录。Docker 从同一脚本构建 wheel，CI 检查容器重建后的数据持久化。
+- 窄屏使用抽屉导航，保留报告正文宽度。
+
+### 查询报告
+
+- 网页和 API 支持按资质类别查询，提交前可预览机构、来源和跳过原因。MCP 增加类别目录，显式空范围返回输入错误。
+- 旧 SQLite 库自动升级，保留原历史编号，新编号可能跳升。工作台保留状态依据和原始观测时间。回放时可逐条读取经过完整性校验的本地证据。
+- 支持从 `/demo` 体验虚构报告，或构建可离线使用的中英文 HTML，支持筛选、打印与 Markdown 导出。
+- 样例和旧分享链接只预填。使用首次响应导出 Markdown 或可离线阅读、打印的单文件 HTML，后者不含脚本与原始响应。
+- 开启历史后可回放报告，按相同主体、查询词和范围筛选对照快照，再按来源、类别、证号比较。无法比较的口径单列。报告快照随历史清理，提取的证据按独立策略留存。
+- 域名主办单位不唯一或结果不完整时停止推断。不将仅匹配产品名的记录归给企业。同类证号出现有依据的状态冲突时，单列待核。
+- 修正企业名误判为证号、仅命中被标成有效、缓存跨日状态失真、不同输入类型混用缓存及首次并发写入失败。
+- 名录截止日和采集时间分别展示。索引按类别和证号去重，无证号时按主体识别。旧快照和并发任务不会回退已完成的进度。
+- 更新解析规则的适配器已递增版本。新写入的缓存带版本，版本变化后重新取数。缺少版本信息的历史缓存按兼容规则读取，不给旧观测补填当前适配器版本。
+- 桌面构建支持隔离的 `-UnsignedPreview`，CI 核对 NSIS 的 Web 资源和冻结后端。修复 GitHub 问题表单的 YAML 格式。
+- 速查、工作台和移动视图补齐未取全提示、未知总数分页、批量上限和历史筛选保护。
+- ICP 和网信办公示披露分页缺口与局部失败。海关索引先按类别筛选再分页。区分空索引、未命中和查询失败，纠正索引刷新命令。
+- MCP 按请求类别规划任务，等待队列计入总时限，批量输出标记截断。新增离线适配器样例、浏览器回归与 stdio 握手检查。
+
+### MCP 本地服务
+
+- `serve` 在 `mcp.enable=true` 时随主服务启动内嵌 streamable-HTTP MCP（同进程、独立端口，固定回环 `127.0.0.1:<mcp.port>/mcp`），退出时一并关闭；`McpHttpRuntime` 支持幂等 apply、端口变更自动重建、端口占用/缺少 `[mcp]` 依赖只记状态不拖垮主服务。
+- `/api/config`：PUT 保存后立即启停或重建内嵌 MCP HTTP（无需重启主服务）；GET 增加 `mcp_http` 运行状态（running/host/port/url/error）。`restart_required` 仍只对应 system.host/port。
+- `mcp.enable` 默认改为 `true`，`config.example.yml` 同步；独立 `qualiquery mcp-http` 的默认绑定改为 `127.0.0.1`（不再默认 `0.0.0.0`，符合安全守卫）。
+- DSH 连接器（`mcp-install --client dsh`）**默认写 streamable-HTTP**：`url: http://127.0.0.1:<mcp.port>/mcp`，端口取数据目录 `config.yml` 的 `mcp.port`（默认 16182）；不再写 command/args/env/cwd。已有 stdio 行再次安装会原地迁移；其它客户端保持 stdio。
+
+### 测试
+
+- 新增 `tests/test_mcp_http_runtime.py`（默认值、真实启停/重启/端口占用、`/api/config` 实时联动）；`tests/test_mcp_install.py` 更新为 DSH HTTP 契约。
+
 ## [0.1.4] — 2026-12-26
 
 **修复 DSH MCP 连接器写错 patch 格式（hotfix）**；PyPI 0.1.4 / 安装包 / MCP Registry 0.1.4 重新发布。

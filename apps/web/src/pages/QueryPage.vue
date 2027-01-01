@@ -36,7 +36,7 @@ import { useInstitutionsStore } from '@/stores/institutions'
 import { useJobsStore } from '@/stores/jobs'
 import { useSourcesStore } from '@/stores/sources'
 import { targetKindLabel, detectTarget } from '@/utils/detect'
-import { jobStateMeta } from '@/utils/errors'
+import { incomplete, jobStateMeta } from '@/utils/errors'
 import {
   ICP_TYPES,
   icpTypeLabel,
@@ -85,6 +85,10 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 
 const batchText = ref('')
 const importing = ref(false)
+const batchSubmitting = ref(false)
+const batchType = ref<IcpType>('web')
+const batchResult = ref<{ id: string; count: number } | null>(null)
+const submittedType = ref<IcpType | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const retryingAll = ref(false)
 const prefilled = ref<string | null>(null)
@@ -111,6 +115,14 @@ const detected = computed(() => detectTarget(keyword.value))
 const isFinished = computed(() =>
   activeJob.value ? ['done', 'partial', 'failed'].includes(activeJob.value.state) : false,
 )
+const uncertain = computed(() => {
+  const job = activeJob.value
+  return job && (job.state === 'failed' || job.state === 'partial' || !job.sources.length ||
+    job.sources.some((id) => {
+      const status = job.perSource[id]
+      return !status || !['ok', 'cached'].includes(status.state) || incomplete(status)
+    }))
+})
 const failedCount = computed(
   () => Object.values(activeJob.value?.perSource ?? {}).filter((status) => status.state === 'failed').length,
 )
@@ -246,7 +258,7 @@ function parseKeywordList(text: string): string[] {
     if (seen.has(value)) continue
     seen.add(value)
     out.push(value)
-    if (out.length >= BATCH_LIMIT) break
+    if (out.length > BATCH_LIMIT) break
   }
   return out
 }
@@ -282,6 +294,10 @@ async function onFilePicked(event: Event): Promise<void> {
     const parsed = parseKeywordList(text)
     if (parsed.length === 0) {
       message.warning('文件里没有解析出关键词（一行一个，或 CSV 第一列）')
+      return
+    }
+    if (parsed.length > BATCH_LIMIT) {
+      message.warning('文件超过 200 个不同关键词，请分批导入。本次未替换输入内容。')
       return
     }
     batchText.value = parsed.join('\n')
@@ -337,6 +353,7 @@ async function submit(): Promise<void> {
 
   try {
     const live = await jobsStore.createJob(request)
+    submittedType.value = request.options?.icp_type ?? null
     activeJobId.value = live.id
     page.value = 1
     upstreamMode.value = false
@@ -353,23 +370,26 @@ async function submitBatch(): Promise<void> {
     message.warning('请先粘贴关键词（一行一个），或用「导入」读取 .txt / .csv')
     return
   }
-  if (selectedType.value === 'auto') {
-    message.warning('批量提交需要一个明确的查询类型，请先在上方选择「网站 / APP / …」')
-    return
-  }
-  if (jobsStore.submitting) return
-
+  if (keywords.length > BATCH_LIMIT || batchSubmitting.value || importing.value) return
+  batchSubmitting.value = true
+  const type = batchType.value
   try {
     const accepted = await batchApi.create({
-      type: selectedType.value as IcpType,
+      type,
       keywords,
       pageNum: 1,
       pageSize: pageSize.value,
     })
+    if (!accepted.job_id || accepted.count === 0) {
+      message.warning('未收到有效的作业编号，请检查任务队列后再试。')
+      return
+    }
     const total = accepted.count ?? keywords.length
     message.success(`已提交 ${total} 个作业，正在打开第一个作业的进度`)
     const entry = await jobsStore.attachJob(accepted.job_id)
     if (entry) {
+      submittedType.value = type
+      batchResult.value = { id: entry.id, count: total }
       activeJobId.value = entry.id
       page.value = 1
       upstreamMode.value = false
@@ -379,6 +399,8 @@ async function submitBatch(): Promise<void> {
     }
   } catch (cause) {
     message.error(cause instanceof ApiError ? cause.message : '批量提交失败')
+  } finally {
+    batchSubmitting.value = false
   }
 }
 
@@ -430,6 +452,15 @@ async function refreshActive(): Promise<void> {
 /* 结果表                                                              */
 /* ------------------------------------------------------------------ */
 
+let upstreamRequest = 0
+watch(activeJobId, () => {
+  ++upstreamRequest
+  upstreamMode.value = false
+  upstreamRows.value = []
+  upstreamError.value = null
+  upstreamLoading.value = false
+})
+
 const clientRows = computed(() => toIcpRows(activeJob.value?.records ?? []))
 
 const tableRows = computed(() => (upstreamMode.value ? upstreamRows.value : clientRows.value))
@@ -456,29 +487,34 @@ function handleTablePageSize(size: number): void {
 }
 
 async function loadUpstream(pageNum: number): Promise<void> {
-  if (selectedType.value === 'auto') return
-  const type = selectedType.value as IcpType
+  const type = submittedType.value
+  const job = activeJob.value
+  if (!type || !job) return
+  const request = ++upstreamRequest
   upstreamLoading.value = true
   upstreamError.value = null
   try {
     const response = await icpApi.list(type, {
-      search: keyword.value.trim(),
+      search: job.target.value,
       pageNum,
       pageSize: upstreamPageSize.value,
     })
+    if (request !== upstreamRequest) return
     if (response.code !== 200) {
       throw new ApiError(response.code, response.msg ?? response.message ?? '上游返回错误')
     }
     const params = response.params
+    if (!Array.isArray(params?.list)) throw new ApiError(502, '上游未返回有效的记录列表')
     upstreamRows.value = (params?.list ?? []).map((row, index) => upstreamRowToView(row, index))
     upstreamTotal.value = params?.total ?? upstreamRows.value.length
     upstreamPage.value = params?.pageNum ?? pageNum
     upstreamPageSize.value = params?.pageSize ?? upstreamPageSize.value
   } catch (cause) {
+    if (request !== upstreamRequest) return
     upstreamError.value = cause instanceof ApiError ? cause.message : '读取上游原始分页失败'
     upstreamMode.value = false
   } finally {
-    upstreamLoading.value = false
+    if (request === upstreamRequest) upstreamLoading.value = false
   }
 }
 
@@ -486,6 +522,7 @@ function toggleUpstream(value: boolean): void {
   upstreamMode.value = value
   upstreamError.value = null
   if (value) void loadUpstream(1)
+  else { ++upstreamRequest; upstreamLoading.value = false }
 }
 
 function openEvidence(row: IcpRowView): void {
@@ -529,17 +566,15 @@ async function applyPrefill(): Promise<void> {
     const institution = institutionsStore.find(institutionId)
     const channel = institutionsStore.channelOf(institutionId, channelId)
     // 未接入的口径 source_id 可能是空串，别把空值塞进数据源选择器
-    if (channel && channel.source_id) sourcesSelection.value = [channel.source_id]
+    const requested = channel?.sources?.find((source) => source.available && source.id === query.source)
+    const source = requested?.id ?? channel?.source_id
+    if (source) sourcesSelection.value = [source]
     prefilled.value = institution
       ? `${institution.short}${channel ? ` · ${channel.label}` : ''}`
       : institutionId
   }
 }
 
-watch(entryMode, (next) => {
-  // 批量没有「自动识别」这一说：切过来时给一个具体类型
-  if (next === 'batch' && selectedType.value === 'auto') selectedType.value = 'web'
-})
 
 /* ------------------------------------------------------------------ */
 /* 初始化：恢复上次作业（刷新页面不白屏）+ 处理预填                     */
@@ -550,8 +585,8 @@ onMounted(async () => {
   void sourcesStore.load()
   // 机构目录用于把「哪个源要人工验证码」翻译成「去哪个机构/口径」，后台加载即可
   void institutionsStore.load()
-  const restored = await jobsStore.restoreLast()
-  if (restored) {
+  const restored = route.query.value ? null : await jobsStore.restoreLast()
+  if (restored && !activeJobId.value) {
     activeJobId.value = restored.id
     if (!keyword.value) keyword.value = restored.target.value
   }
@@ -696,7 +731,7 @@ onBeforeUnmount(() => {
           <div class="qq-option">
             <span class="qq-option-label">备案类型</span>
             <n-select
-              v-model:value="selectedType"
+              v-model:value="batchType"
               :options="batchTypeOptions"
               size="small"
               style="width: 160px"
@@ -707,7 +742,8 @@ onBeforeUnmount(() => {
             <n-select v-model:value="pageSize" :options="pageSizeOptions" size="small" style="width: 96px" />
           </div>
           <span class="qq-batch-count">
-            已识别 <b>{{ batchKeywords.length }}</b> / {{ BATCH_LIMIT }} 条
+            <template v-if="batchKeywords.length > BATCH_LIMIT">超过 200 条，请拆分后提交</template>
+            <template v-else>已识别 <b>{{ batchKeywords.length }}</b> / {{ BATCH_LIMIT }} 条</template>
           </span>
           <div class="qq-batch-actions">
             <input
@@ -727,14 +763,14 @@ onBeforeUnmount(() => {
               size="small"
               secondary
               type="primary"
-              :loading="jobsStore.submitting"
-              :disabled="batchKeywords.length === 0"
+              :loading="batchSubmitting"
+              :disabled="!batchKeywords.length || batchKeywords.length > BATCH_LIMIT || importing || batchSubmitting"
               @click="submitBatch"
             >
               <template #icon>
                 <app-icon :icon="ArrowForwardOutline" :size="15" />
               </template>
-              提交 {{ batchKeywords.length || '' }} 条
+              {{ batchKeywords.length && batchKeywords.length <= BATCH_LIMIT ? '提交 ' + batchKeywords.length + ' 条' : '提交批量任务' }}
             </n-button>
           </div>
         </div>
@@ -753,6 +789,10 @@ onBeforeUnmount(() => {
       </template>
     </n-card>
 
+    <n-alert v-if="batchResult && activeJobId === batchResult.id" type="info" :show-icon="false">
+      已提交 {{ batchResult.count }} 个作业。下方仅展示第一条，其他关键词的进度和结果请在任务队列查看。
+      <n-button text type="primary" @click="router.push({ name: 'jobs' })">查看任务队列</n-button>
+    </n-alert>
     <!-- 进度：每源一张卡，原地展开 -->
     <section v-if="activeJob" class="qq-stack">
       <div class="qq-row-between">
@@ -795,7 +835,7 @@ onBeforeUnmount(() => {
       </div>
 
       <n-alert v-if="activeJob.streamError" type="warning" :show-icon="false" closable>
-        {{ activeJob.streamError }}（已自动切换到轮询兜底）
+        {{ activeJob.streamError }}{{ activeJob.stream === 'polling' ? '（已自动切换到轮询）' : '，可点刷新重试。' }}
       </n-alert>
 
       <n-alert v-if="captchaTargets.length" type="warning" class="qq-captcha-alert">
@@ -831,12 +871,12 @@ onBeforeUnmount(() => {
       <div class="qq-row-between">
         <div class="qq-row" style="gap: 8px">
           <span class="qq-section-title">查询结果</span>
-          <n-tag size="small" :bordered="false">{{ tableRows.length }} 条记录</n-tag>
+          <n-tag v-if="upstreamMode || activeJob.recordsReady" size="small" :bordered="false">{{ tableRows.length }} 条记录</n-tag>
           <n-tag v-if="upstreamMode" size="small" :bordered="false" type="warning">上游原始分页</n-tag>
           <span v-if="failedCount" class="qq-small qq-soft">{{ failedCount }} 个源失败，结果可能不完整</span>
         </div>
         <div class="qq-row" style="gap: 10px">
-          <label v-if="selectedType !== 'auto'" class="qq-switch-label">
+          <label v-if="submittedType" class="qq-switch-label">
             <n-switch size="small" :value="upstreamMode" @update:value="toggleUpstream" />
             <span class="qq-small">上游原始分页</span>
           </label>
@@ -844,6 +884,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <n-alert v-if="isFinished && !upstreamMode && uncertain" type="warning" :show-icon="false">
+        {{ activeJob.state === 'failed' ? '本次查询失败' : '结果不完整' }}，无法根据现有记录判断资质是否存在。请查看各源提示并复核。
+      </n-alert>
       <n-card size="small">
         <n-alert
           v-if="upstreamError"
@@ -856,24 +899,23 @@ onBeforeUnmount(() => {
           {{ upstreamError }}
         </n-alert>
         <result-table
+          v-if="upstreamMode || activeJob.recordsReady"
           :rows="tableRows"
+          :exportable="tableRows.length > 0"
           :loading="upstreamLoading"
           :server-pagination="upstreamMode"
           :page="tablePage"
           :page-size="tablePageSize"
           :total="tableTotal"
           :subject="activeJob?.target.value ?? ''"
-          empty-text="本次查询没有命中记录"
+          :empty-text="upstreamMode ? '上游本页没有记录' : !activeJob.recordsReady ? '暂未取得作业明细，请刷新' : uncertain ? '暂无可展示记录' : '本次查询范围内未返回记录'"
           @update:page="handleTablePage"
           @update:page-size="handleTablePageSize"
           @inspect="openEvidence"
         />
+        <div v-else class="qq-small qq-soft">{{ activeJob.streamError ? '未能取得作业明细，请刷新。' : '正在读取作业明细…' }}</div>
       </n-card>
 
-      <n-alert v-if="isFinished && clientRows.length === 0 && !upstreamMode" type="info" :show-icon="false">
-        本次查询没有命中任何记录。
-        {{ failedCount ? '有源失败，可到任务队列重试失败的源。' : '可更换关键词，或用“强制回源”再试一次。' }}
-      </n-alert>
     </section>
 
     <evidence-drawer v-model:show="evidenceShow" :record="activeRecord" />
@@ -1055,7 +1097,7 @@ onBeforeUnmount(() => {
 
 .qq-progress-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 14px;
 }
 
@@ -1080,7 +1122,11 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 760px) {
-  .qq-type-select {
+  .qq-query-row :deep(.n-input) { min-width: 0; flex-basis: 100%; }
+  .qq-option, .qq-batch-actions, .qq-query-intro, .qq-resolved { flex-wrap: wrap; max-width: 100%; }
+  .qq-option :deep(.n-select) { min-width: 0 !important; max-width: 100%; }
+  .qq-query-intro > div { flex: 1; }
+  .qq-type-select, .qq-submit {
     width: 100%;
   }
 

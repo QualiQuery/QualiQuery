@@ -1,0 +1,42 @@
+/* Standalone report stylesheet, inlined into the exported file only. */
+* { box-sizing: border-box; }
+body { color: #142d3c; background: #f1f5f7; font: 14px/1.65 system-ui, "Microsoft YaHei", sans-serif; margin: 0; }
+main { max-width: 980px; margin: 32px auto; padding: 38px 5%; background: white; border-top: 5px solid #245c6d; overflow-wrap: anywhere; }
+header, footer, span, p, dt { color: #4b6574; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+header strong { color: #245c6d; font-size: 21px; letter-spacing: -.5px; }
+h1 { margin: 30px 0 8px; font-size: clamp(22px, 4vw, 34px); line-height: 1.35; letter-spacing: -.025em; }
+h2 { font-size: 19px; margin: 34px 0 12px; }
+h3 { font-size: 16px; margin: 18px 0 0; }
+h2, h3, header { break-after: avoid; }
+p { margin: 3px 0; }
+span { display: block; }
+dl { display: grid; grid-template-columns: repeat(4, 1fr); background: #f1f6f7; margin: 22px 0 12px; border: 1px solid #d8e4e7; border-radius: 10px; }
+dl div { padding: 14px 20px; }
+dd { margin: 0; font-size: 28px; line-height: 1.3; font-weight: 650; font-variant-numeric: tabular-nums; }
+.verified { color: #146343; }
+.review { color: #995013; }
+.note { margin: 12px 0; font-size: 13px; padding-left: 12px; border-left: 3px solid #bf8043; }
+.detail, article { display: grid; align-items: baseline; gap: 16px; border-top: 1px solid #dae4e9; padding: 13px 0; }
+article { grid-template-columns: 1.4fr 1fr 1fr; }
+article span, .detail span, section p { font-size: 13px; }
+article b { padding: 2px 7px; border-radius: 5px; border: 1px solid currentColor; display: inline-block; font-size: 12px; margin-bottom: 4px; }
+.detail { grid-template-columns: 1fr 2fr; }
+footer { margin-top: 32px; border-top: 1px solid #aebdc4; padding-top: 16px; font-size: 12px; }
+@media screen and (max-width: 720px) {
+  main { margin: 0; padding: 22px 5%; }
+  dl { grid-template-columns: repeat(2, 1fr); }
+  .detail, article { grid-template-columns: 1fr; gap: 8px; }
+}
+@media print {
+  @page { size: A4; margin: 15mm; }
+  body, main { margin: 0; padding: 0; background: white; }
+  body { font-size: 10pt; }
+  main { padding-top: 12px; }
+  dl, article, .detail, .note, footer { break-inside: avoid; }
+  h1 { font-size: 20pt; }
+  h2 { margin-top: 18px; }
+  dl div { padding: 7px 12px; }
+  dd { font-size: 16pt; }
+  article span, .detail span, section p { font-size: 9pt; }
+}

@@ -28,6 +28,13 @@ def _fake_institution() -> Institution:
     )
 
 
+@pytest.fixture(autouse=True)
+def no_archive(monkeypatch):
+    from qualiquery.core.config import config
+
+    monkeypatch.setattr(config.history, "save_query_history", False)
+
+
 @pytest.fixture()
 def fake_quick(monkeypatch):
     async def _fake(institution_id, channel_id, value, *, mode="auto", source=None, **kwargs):
@@ -164,7 +171,7 @@ def test_to_markdown_handles_empty_channels():
     assert "没有查到任何资质记录" in md
 
 
-def test_entity_routes_registered_for_both_formats():
+def test_entity_routes_registered_for_both_formats(monkeypatch):
     """回归：`GET /api/entity` 默认 format=json 曾因 response_class 设成
     PlainTextResponse 而 500（dict 无法按 text/plain 序列化），且要跑完十几个源才报错。
     """
@@ -191,7 +198,7 @@ def test_entity_routes_registered_for_both_formats():
             payload["markdown"] = "# 资质全查：x"
         return payload
 
-    routes_entity.run_entity = fake_run  # type: ignore[assignment]
+    monkeypatch.setattr(routes_entity, "run_entity", fake_run)
     client = TestClient(app)
     json_resp = client.get("/api/entity", params={"value": "x"})
     assert json_resp.status_code == 200

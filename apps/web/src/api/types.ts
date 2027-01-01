@@ -103,7 +103,23 @@ export interface SourceError {
   message: string
 }
 
-export interface PerSourceStatus {
+export interface ResultCoverage {
+  outcome?: 'index_empty' | 'snapshot_miss' | 'live_miss' | 'not_listed' | 'failed' | 'hit' | 'partial'
+  partial?: boolean
+  failed_paths?: string[]
+  pagination?: {
+    page?: number
+    returned?: number
+    total?: number | null
+    truncated?: boolean
+    inconsistent?: boolean
+    unknown_total?: boolean
+  } | null
+  hint?: string | null
+  cached?: boolean
+}
+
+export interface PerSourceStatus extends ResultCoverage {
   state: PerSourceState
   attempt: number
   /** 耗时（毫秒） */
@@ -140,6 +156,10 @@ export interface IcpRawFields {
 }
 
 export interface LicenseRecord {
+  snapshot_as_of?: string | null
+  stale?: boolean
+  license_no_normalized?: string | null
+  status_basis?: string | null
   id: string
   /** 资质类别，见 Category（当前实现 ICP 一类，预留 15 类） */
   category: string
@@ -158,16 +178,7 @@ export interface LicenseRecord {
   cached: boolean
 }
 
-/**
- * 「这条记录到底是不是我要查的那个主体」——由 `/api/entity` 的后端判定。
- *
- * 上游不少站点是**模糊检索**：搜「腾讯」会带回「腾讯云」「华腾讯联」甚至完全
- * 不相干的公司。后端按主体名是否出现在记录里给出 `related`：
- * - `related: true`  → 精确匹配（`match_kind: exact_name`），或索引快照
- *   （`match_kind: index_snapshot`，发放名单/海关这类批量名录不做精确匹配判断）；
- * - `related: false` → `match_kind: fuzzy`，**可能不是同一家**，必须让用户看见；
- * - 老后端没有这个字段 → 前端按 `true` 处理（不标注，避免无中生有）。
- */
+/** 上游检索可能返回其他主体的记录。只有后端确认归属才计入主体已核验。 */
 export interface EntityMatchFields {
   related?: boolean | null
   match_kind?: string | null
@@ -265,7 +276,7 @@ export interface JobRetryResponse {
 /* ------------------------------------------------------------------ */
 
 /** `event: source` */
-export interface JobSourceEvent {
+export interface JobSourceEvent extends ResultCoverage {
   source_id: string
   state: PerSourceState
   attempt?: number
@@ -396,7 +407,17 @@ export interface ConfigObject {
   [group: string]: ConfigGroup | undefined
 }
 
+export interface McpHttpStatus {
+  running: boolean
+  host: string
+  port: number | null
+  path: string
+  url: string | null
+  error: string | null
+}
+
 export interface ConfigResponse {
+  mcp_http?: McpHttpStatus
   config: ConfigObject
   /** 可编辑字段的点分路径，如 "proxy.enabled"；不在列表里的字段置灰 */
   editable: string[]
@@ -405,6 +426,7 @@ export interface ConfigResponse {
 export interface ConfigUpdateResponse {
   ok: true
   restart_required: boolean
+  mcp_http?: McpHttpStatus
 }
 
 export interface LogEntry {
@@ -573,7 +595,7 @@ export interface QuickError {
  * 同步接口：一次请求等到源站结果，不走作业、不连 SSE。
  * `ok:false` 时 `error` 必有、`records` 为空。
  */
-export interface QuickQueryResponse {
+export interface QuickQueryResponse extends ResultCoverage {
   ok: boolean
   /** 端到端耗时（毫秒），含验证码求解 */
   elapsed_ms?: number
@@ -673,6 +695,7 @@ export interface EntityResolved {
   /** 解析出的主体名：域名 → 主办单位；其余通常等于输入 */
   entity_name: string | null
   uscc: string | null
+  note?: string | null
 }
 
 /**
@@ -682,6 +705,13 @@ export interface EntityResolved {
  * 失败不影响其它口径，所以每个渠道自带 `ok` / `error`，页面按机构分组展示。
  */
 export interface EntityChannelResult {
+  outcome?: 'index_empty' | 'snapshot_miss' | 'live_miss' | 'not_listed' | 'failed' | 'hit' | 'partial'
+  hint?: string | null
+  source?: string
+  source_url?: string | null
+  caveats?: string[]
+  partial?: boolean
+  pagination?: { returned: number; total?: number | null; truncated?: boolean; inconsistent?: boolean } | null
   institution_id: string
   /** 机构中文名（后端给，前端不按 id 反查） */
   institution: string
@@ -693,7 +723,7 @@ export interface EntityChannelResult {
   elapsed_ms: number | null
   records_count: number
   records: LicenseRecordWithRaw[]
-  error: SourceError | null
+  error: { kind: string; message: string } | null
 }
 
 /**
@@ -729,6 +759,9 @@ export interface EntitySkippedItem {
  * - 口径总数 = `channels_total` + `skipped.length`（后端 summary 不含 skipped）。
  */
 export interface EntitySummary {
+  stale_count?: number
+  conflicts?: { category?: string; license_no: string; statuses: string[]; records?: { channel: string; status: string }[] }[]
+  valid_by_basis?: { verified: number; unverified: number }
   /** 类别 → 条数，如 {"icp_beian": 3} */
   by_category: Record<string, number>
   total_records: number
@@ -738,10 +771,7 @@ export interface EntitySummary {
   unknown_count?: number
   /** 「已核查但未列入名单」条数：是否定性结论，不计入 total_records */
   not_listed_count?: number
-  /**
-   * 上游模糊匹配带回来的、主体名里**没有**你查的那个词的条数。
-   * 这些行不隐藏（上游确实返回了），但页面必须标注「非精确匹配」。
-   */
+  /** 主体归属待核的记录数 */
   possibly_unrelated_count?: number
   /** 实际查询的口径数（= channels.length，**不含** skipped） */
   channels_total?: number
@@ -756,6 +786,10 @@ export interface EntitySummary {
  * 单个口径失败走 `channels[].error`，不会把整份结果标成失败。
  */
 export interface EntityLookupResponse {
+  filtered_categories?: string[]
+  markdown?: string
+  history_id?: string | number | null
+  history_error?: string | null
   ok: boolean
   query: string
   resolved: EntityResolved

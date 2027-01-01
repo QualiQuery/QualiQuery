@@ -82,12 +82,12 @@ def main() -> None:
 
     try:
         path = asyncio.run(asyncio.wait_for(shoot(args), timeout=args.timeout))
-    except asyncio.TimeoutError:
+    except TimeoutError:
         print(f"timeout: 超过 {args.timeout}s 仍未完成", file=sys.stderr)
-        raise SystemExit(2)
+        raise SystemExit(2) from None
     except Exception as exc:  # noqa: BLE001
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from None
     print(f"ok {path}")
 
 

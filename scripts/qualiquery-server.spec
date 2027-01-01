@@ -1,4 +1,6 @@
-# -*- mode: python ; coding: utf-8 -*-
+# -*- mode: python -*-
+# PyInstaller injects SPECPATH, Analysis, PYZ, EXE and COLLECT when evaluating the spec.
+# ruff: noqa: F821
 """QualiQuery 桌面 sidecar 的 PyInstaller 配方（体积优先）。
 
 为什么不用命令行参数：可排除项一多，``desktop-build.ps1`` 里那一行会变成几百字符
@@ -13,19 +15,37 @@
 3. **不用 UPX**：Windows 上 UPX 压过的 exe 是杀软重点误报对象，压缩交给 NSIS 的
    solid LZMA（安装包那一步）。这里只做「少塞东西」。
 
-构建：``python -m PyInstaller scripts\\qualiquery-server.spec``
-（``desktop-build.ps1`` 会带上 ``--distpath``/``--name`` 一起调）
+桌面安装包后端使用 ``python -m PyInstaller scripts\\qualiquery-server.spec``。
+便携包使用 ``python scripts\\build_portable.py --out <新目录>``。
 """
 
+import argparse
+import importlib.util
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
+parser = argparse.ArgumentParser()
+parser.add_argument("--portable", action="store_true")
+parser.add_argument("--web-dist", type=Path, default=ROOT / "apps" / "web" / "dist")
+options = parser.parse_args()
+portable = options.portable
 SRC = ROOT / "src"
-WEB_DIST = ROOT / "apps" / "web" / "dist"
-ENTRY = str(ROOT / "scripts" / "desktop_server.py")
+WEB_DIST = options.web_dist.resolve()
+ENTRY = str(ROOT / "scripts" / ("portable_server.py" if portable else "desktop_server.py"))
 SKILL_FILE = SRC / "qualiquery" / "skills" / "qualiquery" / "SKILL.md"
+data_files = [(str(SKILL_FILE), "qualiquery/skills/qualiquery")]
+if portable:
+    if importlib.util.find_spec("openpyxl") is None:
+        raise SystemExit("便携版需要 xlsx 依赖，请运行 uv sync --locked --extra desktop --extra mcp --extra xlsx")
+    # Only explicitly packaged UI files belong in a portable build.
+    for name in ("index.html", "favicon.svg", "favicon-32.png"):
+        data_files.append((str(WEB_DIST / name), "web-dist"))
+    for folder in ("assets", "brand"):
+        for path in (WEB_DIST / folder).iterdir():
+            if path.is_file() and path.suffix in {".js", ".css", ".svg", ".png", ".woff2"}:
+                data_files.append((str(path), f"web-dist/{folder}"))
 
 # ------------------------------------------------------------------ 排除清单
 EXCLUDED_MODULES = [
@@ -88,12 +108,8 @@ EXCLUDED_MODULES = [
     "lib2to3",
     "curses",
     "bcrypt",  # 不引密码哈希；security 模块用的是 hashlib
-    # 7) 可选依赖与只会用到一种方言的部分
-    #    openpyxl 虽是延迟导入（`parse_roster_xlsx` 里的函数内 import），但 PyInstaller
-    #    的静态分析照样会跟进去——不在这里排除，它 176 个模块（0.79MB 源码）就会进包。
-    #    排除后运行时 `import openpyxl` 抛 ImportError，正好被适配器转成
-    #    SourceUnavailable("未安装 openpyxl，无法解析名录附件：pip install openpyxl")。
-    "openpyxl",
+    # 7) Tauri 默认精简。便携版保留广电名录附件解析能力。
+    *([] if portable else ["openpyxl"]),
     #    `core/db.py` 把库地址写死成 `sqlite+aiosqlite:///`，别的方言永远不会被用到。
     "sqlalchemy.dialects.mysql",
     "sqlalchemy.dialects.mariadb",
@@ -107,14 +123,11 @@ a = Analysis(
     [ENTRY],
     pathex=[str(SRC)],
     binaries=[],
-    # 不内嵌 web-dist：桌面壳启动 sidecar 时会把 resource_dir/web-dist 通过
-    # QUALIQUERY_WEB_DIST 传进来（见 src-tauri/src/main.rs），main.py 优先用它；
-    # 再内嵌一份等于同一个 1.2MB 目录在安装包里存两遍（这里 zlib 一份、NSIS 一份）。
-    # 实测内嵌这份占 417,871 B，去掉后桌面端行为不变（网页服务版走 pip 安装，不含这段）。
+    # Tauri 负责分发自己的 web-dist，只有便携版需要在这里包含前端。
     # `qualiquery mcp-install` reads the packaged SKILL.md via
     # Path(__file__).parent / "skills" / "qualiquery" / "SKILL.md"; include the
     # single small file so the bundled Python code can install the Skill too.
-    datas=[(str(SKILL_FILE), "qualiquery/skills/qualiquery")],
+    datas=data_files,
     hiddenimports=[
         "aiosqlite",
         "sqlalchemy.dialects.sqlite.aiosqlite",
@@ -133,10 +146,12 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
+    [] if portable else a.binaries,
+    [] if portable else a.datas,
     [],
-    name="qualiquery-server",
+    name="QualiQuery" if portable else "qualiquery-server",
+    icon=str(ROOT / "apps" / "desktop" / "src-tauri" / "icons" / "icon.ico"),
+    exclude_binaries=portable,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -150,3 +165,6 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
 )
+
+if portable:
+    coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="QualiQuery")

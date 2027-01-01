@@ -24,7 +24,7 @@ FIXTURE = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "cac_alg_
 
 @pytest.fixture(autouse=True)
 def _clear_keyword_cache():
-    """适配器有 60s 关键词缓存；测试之间必须隔离，否则用例顺序会影响结果。"""
+    """各用例独立检查并发请求合并，不复用其它事件循环的任务。"""
     cac_module._CACHE.clear()
     yield
     cac_module._CACHE.clear()

@@ -8,7 +8,7 @@ import type { LicenseRecordWithRaw, SchemaColumn } from '@/api/types'
 import { columnWidth } from '@/schema/builtin'
 
 import { formatDateTime } from './datetime'
-import { statusText } from './format'
+import { statusText, supportedStatus } from './format'
 
 /** `payload.algName` 这类点号路径；取值时同时兼容摊平字段（`record.payload.algName` 与 `record.algName`） */
 export function readPath(record: Record<string, unknown>, path: string): unknown {
@@ -140,10 +140,10 @@ export function resolveCell(
   } else {
     text = formatMaybeDate(raw, column.key)
   }
-  const statusKey = column.key === 'status' ? raw : null
+  const statusKey = column.key === 'status' ? supportedStatus(record) : null
 
   if (statusKey && text !== '—') {
-    text = statusLabel(text, column, context)
+    text = statusLabel(statusKey, column, context)
   } else if (column.enum && text !== '—') {
     text = column.enum[text] ?? text
   }
@@ -281,6 +281,7 @@ const PRIORITY_KEYS = [
   'license_no',
   'scope',
   'status',
+  'status_basis',
   'issued_at',
   'expires_at',
   'authority',

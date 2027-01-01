@@ -69,7 +69,7 @@ class VatscAdapter(Adapter):
         "按许可证号查最准（如 B1.B2-20235609）；企业名称须与许可记录一致",
         "一条许可可含多个业务种类，结果按业务种类展开",
     )
-    version = "2"
+    version = "3"
     auto_note = "工信部实时查询；需按图输入动态长度验证码（通常一次）"
 
     async def lookup(self, ctx: LookupContext) -> list[LicenseDraft]:
@@ -200,7 +200,7 @@ def _rows_to_drafts(row: dict[str, Any]) -> list[LicenseDraft]:
                 category=Category.VATSC,
                 license_no_raw=license_no,
                 scope=company or None,
-                status=LicenseStatus.VALID,
+                status=LicenseStatus.UNKNOWN,
                 authority=authority,
                 confidence=0.95 if license_no else 0.8,
                 payload=row,
@@ -216,7 +216,7 @@ def _rows_to_drafts(row: dict[str, Any]) -> list[LicenseDraft]:
                 category=Category.VATSC,
                 license_no_raw=license_no,
                 scope=" · ".join([p for p in scope_parts if p]) or company or None,
-                status=LicenseStatus.VALID,
+                status=LicenseStatus.UNKNOWN,
                 authority=authority,
                 confidence=0.95 if license_no else 0.8,
                 payload={"company_name": company, "faren": row.get("faren"), **item},

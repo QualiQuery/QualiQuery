@@ -88,7 +88,7 @@ class CqCreditAdapter(Adapter):
         "源站有频控：连发 6 次后直接断连，本适配器强制串行且 ≥1.5s 间隔",
         "只返回该主体已公示的行政许可，未公示不代表没有",
     )
-    version = "1"
+    version = "2"
 
     async def lookup(self, ctx: LookupContext) -> list[LicenseDraft]:
         uscc = (ctx.query_value or "").strip().upper()
@@ -129,6 +129,7 @@ class CqCreditAdapter(Adapter):
                 continue
             if allowed is not None and category not in allowed:
                 continue
+            status = _status(str(record.get("CRNT_STATE") or ""))
             drafts.append(
                 LicenseDraft(
                     category=category,
@@ -137,7 +138,8 @@ class CqCreditAdapter(Adapter):
                         [p for p in (name, str(record.get("COUNTERPART") or "")) if p]
                     )
                     or None,
-                    status=_status(str(record.get("CRNT_STATE") or "")),
+                    status=status,
+                    status_basis="source" if status != LicenseStatus.UNKNOWN else "hit",
                     issued_at=str(record.get("PERM_EFF_DATE") or "") or None,
                     expires_at=str(record.get("PERM_END_DATE") or "") or None,
                     authority=str(record.get("PERM_INST") or "") or None,

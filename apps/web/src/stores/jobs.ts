@@ -26,6 +26,7 @@ export interface LiveJob {
   createdAt: string
   finishedAt: string | null
   perSource: Record<string, PerSourceStatus>
+  recordsReady: boolean
   records: LicenseRecordWithRaw[]
   resolvedKind: string | null
   normalized: string | null
@@ -128,6 +129,7 @@ export const useJobsStore = defineStore('jobs', () => {
       createdAt: new Date().toISOString(),
       finishedAt: null,
       perSource,
+      recordsReady: false,
       records: [],
       resolvedKind: accepted.resolved_target.kind,
       normalized: accepted.resolved_target.normalized,
@@ -140,7 +142,7 @@ export const useJobsStore = defineStore('jobs', () => {
   }
 
   /** 把服务端 Job 合并进 live 视图；不允许 SSE 已推进的状态被迟到的 GET 回退 */
-  function mergeJob(job: Job): void {
+  function mergeJob(job: Job, summary = false): void {
     const existing = live[job.id]
     const perSource: Record<string, PerSourceStatus> = { ...(existing?.perSource ?? {}) }
     for (const [sourceId, status] of Object.entries(job.per_source ?? {})) {
@@ -166,7 +168,8 @@ export const useJobsStore = defineStore('jobs', () => {
       perSource,
       // /jobs 列表 intentionally omits payload rows; never erase records
       // already loaded via /jobs/{id} or SSE when that compact response arrives.
-      records: job.records?.length ? job.records : (existing?.records ?? []),
+      recordsReady: Boolean(existing?.recordsReady || (!summary && isTerminal(job.state) && Array.isArray(job.records))),
+      records: !summary && isTerminal(job.state) ? (job.records ?? []) : (existing?.records ?? []),
       resolvedKind: existing?.resolvedKind ?? job.target.kind,
       normalized: job.target.normalized ?? existing?.normalized ?? job.target.value,
       entityKey: job.target.entity_key ?? existing?.entityKey ?? null,
@@ -179,6 +182,7 @@ export const useJobsStore = defineStore('jobs', () => {
     try {
       const job = await queryApi.getJob(id)
       mergeJob(job)
+      if (isTerminal(job.state)) live[id].streamError = null
       return job
     } catch (error) {
       const entry = live[id]
@@ -255,6 +259,7 @@ export const useJobsStore = defineStore('jobs', () => {
         const previous = current.perSource[event.source_id]
         if (previous && stateRank(previous.state) > stateRank(event.state)) return
         current.perSource[event.source_id] = {
+          ...event,
           state: event.state,
           attempt: event.attempt ?? previous?.attempt ?? 1,
           ms: event.ms ?? previous?.ms ?? 0,
@@ -355,7 +360,9 @@ export const useJobsStore = defineStore('jobs', () => {
       .map(([sourceId]) => sourceId)
   }
 
+  let listRequest = 0
   async function fetchList(patch?: Partial<{ limit: number; offset: number; state: JobState | '' }>): Promise<void> {
+    const request = ++listRequest
     if (patch) Object.assign(listQuery, patch)
     listLoading.value = true
     listError.value = null
@@ -365,14 +372,16 @@ export const useJobsStore = defineStore('jobs', () => {
         offset: listQuery.offset,
         state: listQuery.state,
       })
+      if (request !== listRequest) return
       jobList.value = response.items ?? []
       total.value = response.total ?? 0
       // 只刷新已经在跟踪的作业，避免列表翻页把 live 撑大
-      for (const job of jobList.value) if (live[job.id]) mergeJob(job)
+      for (const job of jobList.value) if (live[job.id]) mergeJob(job, true)
     } catch (error) {
+      if (request !== listRequest) return
       listError.value = error instanceof ApiError ? error.message : '读取作业列表失败'
     } finally {
-      listLoading.value = false
+      if (request === listRequest) listLoading.value = false
     }
   }
 
@@ -425,6 +434,8 @@ export const useJobsStore = defineStore('jobs', () => {
   /** 登出时用：清掉连接与本地记忆，避免下一个用户看到上一个人的结果 */
   function reset(): void {
     stopAll()
+    ++listRequest
+    listLoading.value = false
     rememberLast(null)
     for (const key of Object.keys(live)) delete live[key]
     jobList.value = []

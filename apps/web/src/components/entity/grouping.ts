@@ -59,6 +59,8 @@ export interface EntityChannelView {
   sourceId: string | null
   /** 可见记录数（不含「未列入」结论） */
   recordsCount: number
+  notice: string
+  partial: boolean
   /** 「已核查、未列入名单」条数：结论，不是记录 */
   notListed: number
   /** 本口径里「可能不是同一家主体」的条数（后端 related=false） */
@@ -75,12 +77,12 @@ export interface EntityChannelView {
 /**
  * 一行记录 + 主体匹配标记。
  *
- * `related === false` 表示上游是模糊检索带回来的（记录里的主体名不含你查的那个词）。
+ * `related === false` 表示主体归属待核。
  * 这类行**不隐藏**（上游确实返回了），但必须显著标注「非精确匹配」，
  * 否则用户会把别家公司的资质当成自家公司的。
  */
 export interface EntityRowView extends IcpRowView {
-  /** 是否精确匹配查询主体；后端没给 related 时按 true 处理 */
+  /** 是否精确匹配查询主体；旧报告缺归属时也需复核 */
   related: boolean
   /** 后端给的匹配方式：exact_name / fuzzy / index_snapshot */
   matchKind: string
@@ -100,6 +102,10 @@ export interface EntityGroup {
   slowestMs: number
 }
 
+export function incomplete(channel: EntityChannelResult): boolean {
+  return Boolean(channel.partial || channel.outcome === 'partial' || channel.pagination?.truncated || channel.pagination?.inconsistent)
+}
+
 function toChannelView(channel: EntityChannelResult, index: number): EntityChannelView {
   const records = Array.isArray(channel.records) ? channel.records : []
   const institutionId = channel.institution_id || channel.institution || 'unknown'
@@ -112,18 +118,20 @@ function toChannelView(channel: EntityChannelResult, index: number): EntityChann
     channel: channel.channel || channel.channel_id || '未命名口径',
     sourceId: channel.source_id ?? null,
     recordsCount: visible.length,
+    notice: channelNotice(channel),
+    partial: incomplete(channel),
     notListed,
-    unrelatedCount: visible.filter((record) => record.related === false).length,
+    unrelatedCount: visible.filter((record) => record.related !== true).length,
     ok: Boolean(channel.ok),
-    negative: Boolean(channel.ok) && visible.length === 0,
+    negative: Boolean(channel.ok) && !incomplete(channel) && records.length === 0,
     elapsedMs: typeof channel.elapsed_ms === 'number' ? channel.elapsed_ms : null,
     // 同一份聚合里不同口径的 record.id 可能撞车：补上口径序号保证行 key 唯一
     rows: toIcpRows(visible).map((row, rowIndex) => ({
       ...row,
       key: `${row.key}#${index}-${rowIndex}`,
-      // 只有后端明确说 false 才算「非精确匹配」；缺字段（老后端 / 索引快照）按 true
-      related: row.raw.related !== false,
-      matchKind: String(row.raw.match_kind ?? (row.raw.related === false ? 'fuzzy' : '')),
+      // 只认可明确的主体匹配，旧报告不能补推归属。
+      related: row.raw.related === true,
+      matchKind: String(row.raw.match_kind ?? (row.raw.related !== true ? 'fuzzy' : '')),
     })) as EntityRowView[],
     error: normalizeChannelError(channel.error),
   }
@@ -174,11 +182,25 @@ export interface EntityMissingItem {
   channelId: string
   channel: string
   kind: string
+  label: string
   message: string
   /** true = 源站已应答但本次无记录（负证据，不是失败） */
   negative: boolean
   /** 该口径只有「未列入」结论时的条数（>0 时说明查过了、明确不在名单里） */
   notListed: number
+}
+
+export function channelNotice(channel: EntityChannelResult): string {
+  const page = channel.pagination
+  const details = []
+  if (channel.partial || channel.outcome === 'partial' || page?.truncated || page?.inconsistent) {
+    const total = page?.total == null ? '' : ` / 检索总数 ${page.total} 条`
+    details.push(`结果不完整，已返回 ${page?.returned ?? channel.records.length} 条${total}`)
+    if (page?.inconsistent) details.push('源站分页数据不一致')
+  }
+  if (channel.hint) details.push(channel.hint)
+  details.push(...(channel.caveats ?? []))
+  return [...new Set(details)].join(' · ')
 }
 
 export function buildMissing(result: EntityLookupResponse | null | undefined): EntityMissingItem[] {
@@ -188,19 +210,22 @@ export function buildMissing(result: EntityLookupResponse | null | undefined): E
     .map((channel, index) => ({ channel, view: toChannelView(channel, index) }))
     .filter(({ channel, view }) => !channel.ok || view.recordsCount === 0)
     .map(({ channel, view }) => {
-      const negative = channel.ok && !view.error
+      const negative = channel.ok && !view.error && !view.partial
+      const label = channel.outcome === 'index_empty' || view.error?.kind === 'index_empty' ? '本地索引为空'
+        : view.partial ? '结果不完整'
+        : !negative ? '未能查询'
+        : view.notListed || channel.outcome === 'not_listed' ? '源站明确未列入'
+        : channel.outcome === 'snapshot_miss' ? '快照未命中'
+        : channel.outcome === 'live_miss' ? '源站未命中' : '本次未命中'
       return {
         key: view.key,
         institutionId: view.institutionId,
         institution: view.institution,
         channelId: view.channelId,
         channel: view.channel,
-        kind: negative ? 'not_found' : (view.error?.kind ?? 'unknown'),
-        message: negative
-          ? view.notListed > 0
-            ? `源站已应答：该主体未列入这份名单（${view.notListed} 条「未列入」结论）。这是结论，不是资质记录。`
-            : '源站已应答，本次没有匹配记录（这是负证据：代表查过了没有，不是查询失败）'
-          : (view.error?.message ?? '该口径未返回结果'),
+        kind: view.partial ? 'partial' : negative ? (channel.outcome ?? 'not_found') : (view.error?.kind ?? 'unknown'),
+        label,
+        message: [...new Set([view.error?.message, view.notice].filter(Boolean))].join(' · ') || label,
         negative,
         notListed: view.notListed,
       }
@@ -224,6 +249,7 @@ export interface EntityCoverage {
   total: number
   ok: number
   failed: number
+  partial: number
   negative: number
   /** ok 是否来自后端 summary；false 表示按 channels 兜底重算 */
   fromSummary: boolean
@@ -231,7 +257,7 @@ export interface EntityCoverage {
 
 export function buildCoverage(result: EntityLookupResponse | null | undefined): EntityCoverage {
   if (!result) {
-    return { queried: 0, skipped: 0, total: 0, ok: 0, failed: 0, negative: 0, fromSummary: false }
+    return { queried: 0, skipped: 0, total: 0, ok: 0, failed: 0, partial: 0, negative: 0, fromSummary: false }
   }
   const channels = Array.isArray(result.channels) ? result.channels : []
   const queried = channels.length
@@ -243,11 +269,12 @@ export function buildCoverage(result: EntityLookupResponse | null | undefined): 
   const computedOk = channels.filter((channel) => channel.ok).length
   const ok = Math.min(queried, Math.max(0, fromSummary ? Number(summaryOk) : computedOk))
 
+  const partial = channels.filter(incomplete).length
   const negative = channels.filter(
-    (channel) => channel.ok && splitRecords(channel.records).visible.length === 0,
+    (channel) => channel.ok && !incomplete(channel) && !channel.records?.length && channel.outcome !== 'not_listed',
   ).length
 
-  return { queried, skipped, total: queried + skipped, ok, failed: queried - ok, negative, fromSummary }
+  return { queried, skipped, total: queried + skipped, ok, failed: queried - ok, partial, negative, fromSummary }
 }
 
 /** 概览数据 = 记录统计 + 口径覆盖（覆盖数见 buildCoverage，不再另算一套） */
@@ -262,7 +289,7 @@ export interface EntityOverviewData extends EntityCoverage {
   /** 「已核查、未列入名单」结论数（不计入 totalRecords） */
   notListedCount: number
   /**
-   * 「可能不相关」条数：上游模糊匹配带回来、主体名里没有你查的那个词。
+   * 「可能不相关」条数：主体归属待核。
    * 这些行照常展示（上游确实返回了），但页面要标注并可筛选。
    */
   unrelatedCount: number
@@ -292,7 +319,6 @@ export function buildOverview(result: EntityLookupResponse | null | undefined): 
   const channels = Array.isArray(result.channels) ? result.channels : []
   // 负证据（not_listed）不进任何统计：它是否定性结论，不是一条资质
   const foundRecords = channels
-    .filter((channel) => channel.ok)
     .flatMap((channel) => splitRecords(channel.records).visible)
 
   const summary = result.summary
@@ -324,7 +350,9 @@ export function buildOverview(result: EntityLookupResponse | null | undefined): 
       ? summary.revoked_count
       : foundRecords.filter((record) => /注销|吊销|revoked|cancelled|invalid/i.test(`${record.status ?? ''}`))
           .length
-  const validCount = typeof summary?.valid_count === 'number' ? summary.valid_count : totalRecords - revokedCount
+  const validCount = summary?.valid_count ?? foundRecords.filter((r) =>
+    r.related === true && r.status === 'valid' && (r.status_basis === 'source' || r.status_basis === 'expiry'),
+  ).length
 
   return {
     totalRecords,
@@ -340,7 +368,7 @@ export function buildOverview(result: EntityLookupResponse | null | undefined): 
     unrelatedCount:
       typeof summary?.possibly_unrelated_count === 'number'
         ? summary.possibly_unrelated_count
-        : foundRecords.filter((record) => record.related === false).length,
+        : foundRecords.filter((record) => record.related !== true).length,
     ...buildCoverage(result),
   }
 }

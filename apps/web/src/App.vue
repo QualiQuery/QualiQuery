@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watchEffect } from 'vue'
+import { computed, watch, watchEffect } from 'vue'
 
 import {
   NConfigProvider,
@@ -12,6 +12,7 @@ import {
   zhCN,
 } from 'naive-ui'
 
+import { useRoute } from 'vue-router'
 import { useBackgroundStore } from '@/stores/background'
 import { useSchemaStore } from '@/stores/schema'
 import { useThemeStore } from '@/stores/theme'
@@ -33,9 +34,10 @@ const themeOverrides = computed(() => themeStore.themeOverrides)
  * 结果表按 `category` + `source_id` 选列，工作台的聚合结果也复用同一份缓存。
  * 拿不到时 store 会退回内置定义并在结果区亮降级提示，不阻塞首屏。
  */
-onMounted(() => {
-  void schema.load()
-})
+const route = useRoute()
+watch(() => route.name, (name) => {
+  if (name && name !== 'demo') void schema.ensureLoaded()
+}, { immediate: true })
 </script>
 
 <template>

@@ -216,7 +216,7 @@ class AuthCfg(BaseModel):
 
 
 class McpCfg(BaseModel):
-    enable: bool = False
+    enable: bool = True
     port: int = 16182
 
 

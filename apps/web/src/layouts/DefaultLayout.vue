@@ -7,6 +7,8 @@ import {
   NAvatar,
   NBadge,
   NButton,
+  NDrawer,
+  NDrawerContent,
   NDropdown,
   NLayout,
   NLayoutContent,
@@ -32,6 +34,7 @@ import {
   LayersOutline,
   ListOutline,
   LogOutOutline,
+  MenuOutline,
   MoonOutline,
   PersonCircleOutline,
   PulseOutline,
@@ -71,7 +74,8 @@ const themeStore = useThemeStore()
 
 const collapsed = ref(readCollapsed())
 const health = ref<HealthState>({ ok: false, version: '', sources: 0, checkedAt: null, error: null })
-const isNarrow = ref(false)
+const isNarrow = ref(window.innerWidth < 900)
+const mobileMenu = ref(false)
 let healthTimer: ReturnType<typeof setInterval> | null = null
 let startupUpdateChecked = false
 
@@ -92,6 +96,10 @@ function persistCollapsed(): void {
 }
 
 function toggleCollapsed(): void {
+  if (isNarrow.value) {
+    mobileMenu.value = !mobileMenu.value
+    return
+  }
   collapsed.value = !collapsed.value
   persistCollapsed()
 }
@@ -209,7 +217,8 @@ const userOptions = computed<DropdownOption[]>(() => [
 ])
 
 function handleMenuSelect(key: string): void {
-  if (key === activeKey.value) return
+  mobileMenu.value = false
+  if (key === activeKey.value && key === route.name) return
   void router.push({ name: key })
 }
 
@@ -250,9 +259,7 @@ async function refreshHealth(): Promise<void> {
 
 function onResize(): void {
   isNarrow.value = window.innerWidth < 900
-  if (isNarrow.value && !collapsed.value) {
-    collapsed.value = true
-  }
+  if (!isNarrow.value) mobileMenu.value = false
 }
 
 /**
@@ -301,8 +308,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <n-drawer v-if="isNarrow" v-model:show="mobileMenu" placement="left" width="min(280px, 88vw)">
+    <n-drawer-content title="QualiQuery" closable>
+      <n-menu :value="activeKey" :options="menuOptions" :indent="12" @update:value="handleMenuSelect" />
+    </n-drawer-content>
+  </n-drawer>
   <n-layout has-sider class="qq-shell">
-    <n-layout-sider
+    <n-layout-sider v-if="!isNarrow"
       bordered
       collapse-mode="width"
       :collapsed-width="70"
@@ -348,11 +360,13 @@ onBeforeUnmount(() => {
             quaternary
             circle
             size="small"
-            :title="collapsed ? '展开侧栏' : '收起侧栏'"
+            :title="isNarrow ? '打开导航' : collapsed ? '展开侧栏' : '收起侧栏'"
+            :aria-label="isNarrow ? '打开导航' : collapsed ? '展开侧栏' : '收起侧栏'"
+            :aria-expanded="isNarrow ? mobileMenu : !collapsed"
             @click="toggleCollapsed"
           >
             <template #icon>
-              <app-icon :icon="collapsed ? ChevronForwardOutline : ChevronBackOutline" :size="17" />
+              <app-icon :icon="isNarrow ? MenuOutline : collapsed ? ChevronForwardOutline : ChevronBackOutline" :size="17" />
             </template>
           </n-button>
           <div class="qq-header-title">
@@ -417,7 +431,7 @@ onBeforeUnmount(() => {
           </n-dropdown>
 
           <n-dropdown :options="userOptions" trigger="click" @select="handleUserSelect">
-            <button class="qq-user" type="button">
+            <button class="qq-user" type="button" :aria-label="displayName">
               <n-avatar round size="small" class="qq-avatar">
                 <app-icon :icon="PersonCircleOutline" :size="18" />
               </n-avatar>
@@ -592,6 +606,9 @@ onBeforeUnmount(() => {
 }
 
 .qq-page-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.01em;

@@ -982,24 +982,34 @@ def _assert_dsh_connector_row(row, *, data_dir):
     assert set(config) == {
         "serverName",
         "transport",
-        "command",
-        "args",
-        "env",
-        "cwd",
+        "url",
         "toolCallTimeoutMs",
     }
     assert "enabled" not in config, "ServerRowConfig 不接受 enabled"
     assert "name" not in config, "serverName 之外的 name 不应写进 config"
     assert config["serverName"] == "qualiquery"
-    assert config["transport"] == "stdio"
-    expected = mcp_install.build_server_entry(data_dir)
-    assert config["command"] == expected["command"]
-    assert config["args"] == expected["args"]
-    assert config["env"] == expected["env"]
-    assert config["env"]["QUALIQUERY_HOME"] == str(data_dir)
-    assert config["env"]["PYTHONUTF8"] == "1"
-    assert config["cwd"] == str(data_dir)
+    assert config["transport"] == "streamable-http"
+    expected = mcp_install.build_dsh_connector_item(data_dir)
+    assert config == expected["config"]
+    assert "command" not in config and "env" not in config and "cwd" not in config
     assert config["toolCallTimeoutMs"] == 190000
+
+
+def test_dsh_connector_item_defaults_to_loopback_http(tmp_path):
+    data_dir = tmp_path / "data"
+    item = mcp_install.build_dsh_connector_item(data_dir)
+    assert item["config"] == {
+        "serverName": "qualiquery",
+        "transport": "streamable-http",
+        "url": "http://127.0.0.1:16182/mcp",
+        "toolCallTimeoutMs": 190000,
+    }
+    # 数据目录自己的 config.yml 端口优先；非法值回退默认端口。
+    data_dir.mkdir()
+    (data_dir / "config.yml").write_text("mcp:\n  port: 16200\n", encoding="utf-8")
+    assert mcp_install.build_dsh_connector_item(data_dir)["config"]["url"] == "http://127.0.0.1:16200/mcp"
+    (data_dir / "config.yml").write_text("mcp:\n  port: not-a-port\n", encoding="utf-8")
+    assert mcp_install.build_dsh_connector_item(data_dir)["config"]["url"] == "http://127.0.0.1:16182/mcp"
 
 
 def test_dsh_install_writes_connector_row_to_profile_patch_and_skill(
@@ -1148,6 +1158,8 @@ def test_dsh_install_migrates_legacy_direct_row_and_updates_on_change(
     assert original_rows[2]["id"] == "mcp-server-qualiquery"
     data_a = tmp_path / "data-a"
     data_b = tmp_path / "data-b"
+    data_b.mkdir(parents=True)
+    (data_b / "config.yml").write_text("mcp:\n  enable: true\n  port: 16200\n", encoding="utf-8")
 
     first = _install(["dsh"], tmp_path, data_dir=data_a)[0]
     assert first["ok"] is True, first.get("error")
@@ -1201,24 +1213,21 @@ def test_dsh_install_migrates_legacy_direct_row_and_updates_on_change(
     assert "# 注释 B：在 qualiquery 行之前" in text
     assert "# 注释 C：属于 mcp-server-last" in text
 
-    # launcher 变化（console script）→ 再次替换
-    script = tmp_path / "Scripts" / mcp_install._console_script_candidates()[0]
-    script.parent.mkdir(parents=True)
-    script.write_text("", encoding="utf-8")
-    monkeypatch.setattr(mcp_install, "_find_console_script", lambda: script)
-    before_launcher = patch_path.read_bytes()
+    # 数据目录 config.yml 的 mcp.port 变化 → URL 跟着更新，再次替换
+    data_b.mkdir(parents=True, exist_ok=True)
+    (data_b / "config.yml").write_text("mcp:\n  enable: true\n  port: 16199\n", encoding="utf-8")
+    before_port_change = patch_path.read_bytes()
     replaced = _install(["dsh"], tmp_path, data_dir=data_b)[0]
     assert replaced["ok"] is True, replaced.get("error")
     assert replaced["status"] == "updated"
     assert replaced["backup_path"] == str(_backup(patch_path))
-    assert _backup(patch_path).read_bytes() == before_launcher
+    assert _backup(patch_path).read_bytes() == before_port_change
     rows = yaml.safe_load(patch_path.read_text(encoding="utf-8"))
     assert len(rows) == len(original_rows)
     for index in (0, 1, 3):
         assert rows[index] == original_rows[index]
     _assert_dsh_connector_row(rows[2]["insert"][0], data_dir=data_b)
-    assert rows[2]["insert"][0]["config"]["command"] == str(script)
-    assert rows[2]["insert"][0]["config"]["args"] == ["mcp"]
+    assert rows[2]["insert"][0]["config"]["url"] == "http://127.0.0.1:16199/mcp"
 
     _backup(patch_path).unlink()
     final_bytes = patch_path.read_bytes()
@@ -1329,6 +1338,8 @@ def test_dsh_shared_insert_updates_only_inner_row_and_keeps_other_rows(
     ]
     data_a = tmp_path / "data-a"
     data_b = tmp_path / "data-b"
+    data_b.mkdir(parents=True)
+    (data_b / "config.yml").write_text("mcp:\n  enable: true\n  port: 16200\n", encoding="utf-8")
 
     first = _install(["dsh"], tmp_path, data_dir=data_a)[0]
     assert first["ok"] is True, first.get("error")

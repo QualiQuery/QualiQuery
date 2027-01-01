@@ -30,6 +30,16 @@ def iso_now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def observation_time(value: str | None) -> datetime | None:
+    """把缓存和适配器的 ISO 时间统一转为 UTC 后再写回 SQLite。"""
+    if not value:
+        return None
+    try:
+        return as_utc(datetime.fromisoformat(value))
+    except (TypeError, ValueError):
+        return None
+
+
 def elapsed_ms(start: datetime | None, end: datetime | None) -> int | None:
     a, b = as_utc(start), as_utc(end)
     if a is None or b is None:

@@ -28,6 +28,7 @@ from qualiquery.core.db import dispose_db, init_db
 from qualiquery.core.jobs import reap_orphans
 from qualiquery.core.logbuf import install_log_capture
 from qualiquery.core.maintenance import run_maintenance
+from qualiquery.core.mcp_http_runtime import runtime as mcp_http_runtime
 from qualiquery.core.proxy_pool import pool as proxy_pool
 from qualiquery.net.ipv6_pool import ipv6_pool
 
@@ -50,6 +51,13 @@ def _resolve_web_dist() -> Path:
         if (candidate / "index.html").is_file():
             return candidate.resolve()
 
+    packaged = Path(__file__).resolve().parent / "web_dist"
+    if (packaged / "index.html").is_file():
+        return packaged
+    # Editable installs can use a separate QUALIQUERY_HOME without losing the UI.
+    source = Path(__file__).resolve().parents[2] / "apps" / "web" / "dist"
+    if (source / "index.html").is_file():
+        return source
     return (store.home / "apps" / "web" / "dist").resolve()
 
 
@@ -79,6 +87,8 @@ async def lifespan(app: FastAPI):
         await ipv6_pool.start()
     elif config.proxy.extra_api.url and not config.proxy.tunnel.url:
         await proxy_pool.start()
+    # MCP HTTP 与 Web 服务同进程、不同端口；开关/端口变更由 /api/config 热应用。
+    await mcp_http_runtime.apply(config.mcp.enable, config.mcp.port)
     maintenance = await run_maintenance()
     stop = asyncio.Event()
     maintenance_task = asyncio.create_task(_maintenance_loop(stop), name="maintenance")
@@ -87,6 +97,7 @@ async def lifespan(app: FastAPI):
     stop.set()
     maintenance_task.cancel()
     await asyncio.gather(maintenance_task, return_exceptions=True)
+    await mcp_http_runtime.stop()
     await proxy_pool.stop()
     await dispose_db()
 
@@ -170,7 +181,7 @@ def _mount_web(app: FastAPI) -> None:
         if full_path.startswith("api/"):
             return HTMLResponse("Not Found", status_code=404)
         candidate = (WEB_DIST / full_path).resolve()
-        if WEB_DIST.exists() and str(candidate).startswith(str(WEB_DIST.resolve())) and candidate.is_file():
+        if WEB_DIST.exists() and candidate.is_relative_to(WEB_DIST.resolve()) and candidate.is_file():
             return FileResponse(candidate)
         index = WEB_DIST / "index.html"
         if index.is_file():
@@ -313,7 +324,7 @@ def main(argv: list[str] | None = None) -> None:
         from qualiquery.mcp_server import run_http, run_stdio
 
         if args.command == "mcp-http":
-            run_http(host=args.host or "0.0.0.0", port=args.port or config.mcp.port)
+            run_http(host=args.host or "127.0.0.1", port=args.port or config.mcp.port)
         else:
             run_stdio()
         return

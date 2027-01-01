@@ -1,5 +1,5 @@
 /** 作业 / 源错误的可操作文案：结构化的 kind → 用户能看懂的下一步。 */
-import type { ErrorKind, PerSourceState } from '@/api/types'
+import type { ErrorKind, PerSourceState, PerSourceStatus, ResultCoverage } from '@/api/types'
 
 export interface ErrorKindMeta {
   label: string
@@ -63,6 +63,8 @@ export const ERROR_KIND_META: Record<ErrorKind, ErrorKindMeta> = {
 }
 
 export function errorKindMeta(kind: string | null | undefined): ErrorKindMeta {
+  if (kind === 'index_empty') return { label: '本地索引为空', hint: '尚未完成检索，请先更新该源的索引。', tone: 'warning' }
+  if (kind === 'cache_miss') return { label: '没有可用缓存', hint: '未请求源站。可换用回源模式。', tone: 'warning' }
   if (!kind) return ERROR_KIND_META.unknown
   return ERROR_KIND_META[kind as ErrorKind] ?? ERROR_KIND_META.unknown
 }
@@ -107,4 +109,18 @@ export const QUERY_MODE_META: Record<string, string> = {
 
 export function queryModeLabel(mode: string | null | undefined): string {
   return mode ? (QUERY_MODE_META[mode] ?? mode) : '—'
+}
+
+export function incomplete(result?: ResultCoverage | null): boolean {
+  const paging = result?.pagination
+  return Boolean(result?.partial || result?.outcome === 'partial' || result?.failed_paths?.length ||
+    paging?.truncated || paging?.inconsistent || paging?.unknown_total)
+}
+
+export function sourceStatus(status?: PerSourceStatus | null) {
+  if (status?.state === 'ok' || status?.state === 'cached') {
+    if (incomplete(status)) return { label: '结果不完整', tone: 'warning' as const }
+    if (status.cached) return PER_SOURCE_STATE_META.cached
+  }
+  return perSourceStateMeta(status?.state)
 }

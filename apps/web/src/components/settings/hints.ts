@@ -93,8 +93,8 @@ export const FIELD_HINTS: Record<string, string> = {
   'auth.token_ttl_hours': 'API Token 的有效期',
 
   // ---- MCP ----
-  'mcp.enable': '以 MCP server 方式对外提供查询能力',
-  'mcp.enabled': '以 MCP server 方式对外提供查询能力',
+  'mcp.enable': '随主服务启动内嵌 MCP HTTP（仅本机 127.0.0.1，DSH 默认走它）',
+  'mcp.enabled': '随主服务启动内嵌 MCP HTTP（仅本机 127.0.0.1，DSH 默认走它）',
   'mcp.port': 'MCP 服务监听端口',
 
   // ---- 缓存 ----

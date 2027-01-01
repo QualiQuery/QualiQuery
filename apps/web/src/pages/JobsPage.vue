@@ -25,9 +25,14 @@ import PageHeader from '@/components/PageHeader.vue'
 import { useJobsStore } from '@/stores/jobs'
 import { targetKindLabel } from '@/utils/detect'
 import { formatDateTime, jobDuration } from '@/utils/datetime'
-import { jobStateMeta, queryModeLabel } from '@/utils/errors'
+import { incomplete, jobStateMeta, queryModeLabel } from '@/utils/errors'
 
 /** 任务队列：作业列表 + 详情抽屉（per-source 状态/耗时/错误分类）+ 失败源一键重试。 */
+const viewport = window.matchMedia('(max-width: 1160px)')
+const narrow = ref(viewport.matches)
+function resize() { narrow.value = viewport.matches }
+viewport.addEventListener('change', resize)
+onBeforeUnmount(() => viewport.removeEventListener('change', resize))
 const jobsStore = useJobsStore()
 const route = useRoute()
 const router = useRouter()
@@ -60,7 +65,7 @@ function perSourceOf(job: Job): Record<string, PerSourceStatus> {
 }
 
 function okCount(job: Job): number {
-  return Object.values(perSourceOf(job)).filter((status) => status.state === 'ok' || status.state === 'cached').length
+  return Object.values(perSourceOf(job)).filter((status) => (status.state === 'ok' || status.state === 'cached') && !incomplete(status)).length
 }
 
 function failedCount(job: Job): number {
@@ -69,10 +74,28 @@ function failedCount(job: Job): number {
 
 function recordCount(job: Job): number {
   const live = jobsStore.liveJob(job.id)
-  return live ? live.records.length : (job.count ?? job.records.length)
+  return live?.recordsReady ? live.records.length : (job.count ?? job.records?.length ?? 0)
 }
 
-const columns = computed<DataTableColumns<Job>>(() => [
+const columns = computed<DataTableColumns<Job>>(() => narrow.value ? [{
+  title: '查询作业',
+  key: 'summary',
+  render: (job) => {
+    const meta = jobStateMeta(stateOf(job))
+    return h('div', { class: 'qq-job-card' }, [
+      h('strong', job.target.value),
+      h('div', { class: 'qq-small qq-soft' }, formatDateTime(job.created_at) + ' · ' + queryModeLabel(job.mode)),
+      h('div', { class: 'qq-row' }, [
+        h(NTag, { size: 'small', bordered: false, type: meta.tone }, { default: () => meta.label }),
+        h('span', recordCount(job) + ' 条 · ' + okCount(job) + '/' + job.sources.length + ' 源完整'),
+        h(NButton, { size: 'small', secondary: true, onClick: (event: MouseEvent) => {
+          event.stopPropagation()
+          openDetail(job)
+        } }, { default: () => '详情' }),
+      ]),
+    ])
+  },
+}] : [
   {
     title: '查询目标',
     key: 'target',
@@ -229,7 +252,7 @@ onBeforeUnmount(() => {
   <div class="qq-page">
     <page-header
       title="任务队列"
-      subtitle="每次查询都是一个作业。点开详情能看到每个源的状态、耗时和结构化错误分类。"
+      subtitle="工作台的每个关键词生成一个作业。点开详情查看各源进度和失败原因。"
     >
       <template #actions>
         <n-select
@@ -249,6 +272,7 @@ onBeforeUnmount(() => {
     </page-header>
 
     <n-data-table
+      v-if="!jobsStore.listError"
       :columns="columns"
       :data="jobsStore.jobList"
       :loading="jobsStore.listLoading"
@@ -259,22 +283,24 @@ onBeforeUnmount(() => {
       size="small"
     >
       <template #empty>
-        <empty-state description="还没有作业。去查询台发起第一次查询。" size="small">
+        <empty-state :description="jobsStore.listLoading ? '正在读取作业…' : stateFilter ? '当前筛选下没有作业' : '还没有作业。可在工作台提交单条或批量查询。'" size="small">
           <template #action>
-            <n-button size="small" @click="router.push({ name: 'console' })">去查询台</n-button>
+            <n-button v-if="stateFilter" size="small" @click="handleStateFilter('')">查看全部作业</n-button>
+            <n-button v-else-if="!jobsStore.listLoading" size="small" @click="router.push({ name: 'console' })">去工作台</n-button>
           </template>
         </empty-state>
       </template>
     </n-data-table>
 
-    <div class="qq-table-foot">
+    <div v-if="jobsStore.total && !jobsStore.listError" class="qq-table-foot">
       <span class="qq-small qq-soft">共 {{ jobsStore.total }} 个作业</span>
       <n-pagination
         :page="page"
         :page-size="pageSize"
         :item-count="jobsStore.total"
         :page-sizes="[20, 50, 100]"
-        show-size-picker
+        :show-size-picker="!narrow"
+        :simple="narrow"
         :page-slot="7"
         @update:page="handlePage"
         @update:page-size="handlePageSize"
@@ -316,4 +342,5 @@ onBeforeUnmount(() => {
   gap: 6px;
   flex-wrap: wrap;
 }
+:deep(.qq-job-card) { display: grid; gap: 8px; overflow-wrap: anywhere; }
 </style>

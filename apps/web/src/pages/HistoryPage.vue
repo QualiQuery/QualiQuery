@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import {
   NAlert,
@@ -19,6 +19,8 @@ import AppIcon from '@/components/AppIcon.vue'
 
 import { RefreshOutline, TrashOutline } from '@vicons/ionicons5'
 
+import { hasSnapshot } from '@/components/entity/entityClient'
+import { useRouter } from 'vue-router'
 import { ApiError, historyApi } from '@/api'
 import type { HistoryItem } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
@@ -28,8 +30,14 @@ import { formatDateTime } from '@/utils/datetime'
 import { ICP_TYPES } from '@/utils/icp'
 
 /** 查询历史：类型 / 关键词 / 结果数 / 时间；点行看原始 payload，支持单删与清空。 */
+const viewport = window.matchMedia('(max-width: 820px)')
+const narrow = ref(viewport.matches)
+function resize() { narrow.value = viewport.matches }
+viewport.addEventListener('change', resize)
+onBeforeUnmount(() => viewport.removeEventListener('change', resize))
 const message = useMessage()
 const dialog = useDialog()
+const router = useRouter()
 
 const items = ref<HistoryItem[]>([])
 const total = ref(0)
@@ -61,7 +69,24 @@ const typeOptions: SelectOption[] = [
   { label: '统一社会信用代码', value: 'uscc' },
 ]
 
-const columns = computed<DataTableColumns<HistoryItem>>(() => [
+const columns = computed<DataTableColumns<HistoryItem>>(() => narrow.value ? [{
+  title: '已保存的查询',
+  key: 'summary',
+  render: (item) => h('div', { class: 'qq-history-card' }, [
+    h('strong', item.keyword),
+    h('div', { class: 'qq-small qq-soft' }, typeLabel(item.type) + ' · ' + item.result_count + ' 条 · ' + formatDateTime(item.created_at)),
+    h('div', { class: 'qq-row' }, [
+      h(NButton, { size: 'small', secondary: true, onClick: (event: MouseEvent) => {
+        event.stopPropagation()
+        hasSnapshot(item) ? openSnapshot(item) : openDetail(item)
+      } }, { default: () => hasSnapshot(item) ? '查看快照' : '查看详情' }),
+      h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: (event: MouseEvent) => {
+        event.stopPropagation()
+        confirmDelete(item)
+      } }, { default: () => '删除' }),
+    ]),
+  ]),
+}] : [
   {
     title: '类型',
     key: 'type',
@@ -73,7 +98,12 @@ const columns = computed<DataTableColumns<HistoryItem>>(() => [
     key: 'keyword',
     minWidth: 220,
     ellipsis: { tooltip: true },
-    render: (item) => h('span', { class: 'qq-mono' }, item.keyword),
+    render: (item) => hasSnapshot(item)
+      ? h(NButton, { text: true, type: 'primary', onClick: (event: MouseEvent) => {
+          event.stopPropagation()
+          openSnapshot(item)
+        } }, { default: () => item.keyword + ' · 查看快照' })
+      : h('span', { class: 'qq-mono' }, item.keyword),
   },
   {
     title: '结果数',
@@ -117,7 +147,9 @@ const rowProps = (item: HistoryItem) => ({
   onClick: () => openDetail(item),
 })
 
+let latest = 0
 async function load(reset = false): Promise<void> {
+  const request = ++latest
   if (reset) page.value = 1
   loading.value = true
   error.value = null
@@ -127,12 +159,16 @@ async function load(reset = false): Promise<void> {
       offset: (page.value - 1) * pageSize.value,
       type: typeFilter.value,
     })
+    if (request !== latest) return
     items.value = response.items ?? []
     total.value = response.total ?? 0
   } catch (cause) {
+    if (request !== latest) return
+    items.value = []
+    total.value = 0
     error.value = cause instanceof ApiError ? cause.message : '读取查询历史失败'
   } finally {
-    loading.value = false
+    if (request === latest) loading.value = false
   }
 }
 
@@ -150,6 +186,10 @@ function handlePageSize(size: number): void {
 function handleTypeFilter(value: string): void {
   typeFilter.value = value
   void load(true)
+}
+
+function openSnapshot(item: HistoryItem): void {
+  void router.push({ name: 'entity-lookup', query: { snapshot: String(item.id) } })
 }
 
 function openDetail(item: HistoryItem): void {
@@ -177,7 +217,7 @@ function confirmDelete(item: HistoryItem): void {
 }
 
 function confirmClear(): void {
-  if (total.value === 0) return
+  if (total.value === 0 || typeFilter.value || loading.value) return
   dialog.warning({
     title: '清空全部历史？',
     content: `将删除 ${total.value} 条查询记录，不可恢复。`,
@@ -203,7 +243,7 @@ onMounted(() => {
 
 <template>
   <div class="qq-page">
-    <page-header title="查询历史" subtitle="每次查询的原始响应都留档：可回看、可核对、可删除。">
+    <page-header title="查询历史" subtitle="查看已保存的查询摘要和报告快照。打开历史不会发起新查询。">
       <template #actions>
         <n-select
           :value="typeFilter"
@@ -218,11 +258,11 @@ onMounted(() => {
           </template>
           刷新
         </n-button>
-        <n-button size="small" tertiary type="error" :disabled="total === 0" @click="confirmClear">
+        <n-button size="small" tertiary type="error" :disabled="!total || !!typeFilter || loading" :title="typeFilter ? '切换至全部类型后可清空全部历史' : '清空全部历史'" @click="confirmClear">
           <template #icon>
             <app-icon :icon="TrashOutline" />
           </template>
-          清空
+          清空全部
         </n-button>
       </template>
     </page-header>
@@ -235,6 +275,7 @@ onMounted(() => {
     </n-alert>
 
     <n-data-table
+      v-if="!error"
       :columns="columns"
       :data="items"
       :loading="loading"
@@ -245,25 +286,26 @@ onMounted(() => {
       size="small"
     >
       <template #empty>
-        <empty-state description="还没有查询历史" size="small" />
+        <empty-state :description="loading ? '正在读取历史…' : typeFilter ? '该类型没有已保存的查询' : '还没有查询历史'" size="small" />
       </template>
     </n-data-table>
 
-    <div class="qq-table-foot">
+    <div v-if="total" class="qq-table-foot">
       <span class="qq-small qq-soft">共 {{ total }} 条</span>
       <n-pagination
         :page="page"
         :page-size="pageSize"
         :item-count="total"
         :page-sizes="[20, 50, 100]"
-        show-size-picker
+        :show-size-picker="!narrow"
+        :simple="narrow"
         :page-slot="7"
         @update:page="handlePage"
         @update:page-size="handlePageSize"
       />
     </div>
 
-    <n-drawer v-model:show="drawerShow" :width="640" placement="right">
+    <n-drawer v-model:show="drawerShow" width="min(640px, 100vw)" placement="right">
       <n-drawer-content title="历史详情" closable :native-scrollbar="false">
         <template v-if="activeItem">
           <div class="qq-history-meta">
@@ -278,6 +320,8 @@ onMounted(() => {
             </div>
           </div>
 
+          <n-button v-if="hasSnapshot(activeItem)" type="primary" @click="openSnapshot(activeItem)">查看当时的报告</n-button>
+          <p v-else-if="activeItem.type === 'entity'">这条查询只保存了摘要。</p>
           <json-block :value="activeItem.payload" label="复制 payload" :max-height="520" />
         </template>
 
@@ -306,4 +350,6 @@ onMounted(() => {
   background: var(--qq-surface-2);
   margin-bottom: 14px;
 }
+:deep(.qq-history-card) { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.qq-history-meta { overflow-wrap: anywhere; }
 </style>

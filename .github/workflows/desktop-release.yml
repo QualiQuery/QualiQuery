@@ -1,11 +1,6 @@
 name: desktop-release
 
-# 只在手动触发时跑。
-#
-# 为什么不在 push tag 时跑：这条流水线要 PyInstaller 打 sidecar + Rust 编 Tauri +
-# NSIS 打包，在 GitHub 的 windows-latest 上首次尝试大概率失败（Rust 下载、
-# WebView2、NSIS 与打包脚本里的本地路径），会在仓库首页挂一个红叉。
-# 安装包目前在本机打，手动跑这个 workflow 仅作为「换机器也能打」的备份路径。
+# 手动触发。分支只产出构建文件，匹配版本的 tag 才上传到对应 Release。
 
 on:
   workflow_dispatch:
@@ -24,15 +19,45 @@ jobs:
         with:
           node-version: '22'
       - uses: dtolnay/rust-toolchain@stable
-      - name: Enable pnpm
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - name: Install locked desktop dependencies
         shell: pwsh
-        run: corepack enable
+        run: |
+          python -m pip install uv==0.9.28
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv export --locked --extra desktop --extra mcp --no-emit-project --output-file "$env:RUNNER_TEMP/desktop.txt" --quiet
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install --require-hashes -r "$env:RUNNER_TEMP/desktop.txt"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install --no-deps -e .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip check
       - name: Build desktop installers
         shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: .\scripts\desktop-build.ps1
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            throw 'This release requires a Tauri updater signing key. No unsigned release will be uploaded.'
+          }
+          .\scripts\desktop-build.ps1 -SkipPythonInstall
+      - name: Verify NSIS inputs against the compiled Web UI
+        run: python scripts/check_desktop_bundle.py
+      - name: Prepare updater manifests and checksums
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match v$version"
+          }
+          $installer = Get-Item "apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_${version}_x64-setup.exe"
+          New-Item -ItemType Directory -Force -Path dist/update | Out-Null
+          $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer.FullName).Hash
+          "$digest  $($installer.Name)" | Set-Content -Encoding ascii dist/update/SHA256SUMS.txt
+          python scripts/make-latest-json.py --version $version --repo $env:GITHUB_REPOSITORY --installer $installer.FullName --sha256sums dist/update/SHA256SUMS.txt
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -41,12 +66,17 @@ jobs:
           path: |
             apps/desktop/src-tauri/target/release/bundle/msi/*.msi
             apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.sig
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe.sig
+            dist/update/latest*.json
+            dist/update/SHA256SUMS.txt
       - name: Attach installers to tag release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: true
           files: |
             apps/desktop/src-tauri/target/release/bundle/msi/*.msi
             apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.sig
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe.sig
+            dist/update/latest*.json
+            dist/update/SHA256SUMS.txt

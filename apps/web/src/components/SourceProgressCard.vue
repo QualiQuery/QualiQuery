@@ -7,7 +7,7 @@ import { AlertCircleOutline, CheckmarkCircleOutline, RefreshOutline, TimeOutline
 
 import type { PerSourceStatus, Source } from '@/api/types'
 import { formatDuration } from '@/utils/datetime'
-import { errorKindMeta, perSourceStateMeta } from '@/utils/errors'
+import { errorKindMeta, incomplete, sourceStatus } from '@/utils/errors'
 import AppIcon from './AppIcon.vue'
 
 /**
@@ -26,12 +26,12 @@ const emit = defineEmits<{
   (event: 'retry', sourceId: string): void
 }>()
 
-const stateMeta = computed(() => perSourceStateMeta(props.status?.state))
+const stateMeta = computed(() => sourceStatus(props.status))
 const label = computed(() => props.source?.label ?? props.sourceId)
 const errorMeta = computed(() => errorKindMeta(props.status?.error?.kind))
 const isRunning = computed(() => props.status?.state === 'running')
 const isQueued = computed(() => !props.status || props.status.state === 'queued')
-const isFailed = computed(() => props.status?.state === 'failed' && !!props.status.error)
+const isFailed = computed(() => props.status?.state === 'failed')
 const isOk = computed(() => props.status?.state === 'ok' || props.status?.state === 'cached')
 </script>
 
@@ -79,10 +79,13 @@ const isOk = computed(() => props.status?.state === 'ok' || props.status?.state 
       </n-button>
     </div>
 
+    <div v-else-if="incomplete(status)" class="qq-source-note">
+      {{ status?.hint || '部分结果未取全，请复核来源。' }}
+    </div>
     <div v-else-if="isOk" class="qq-source-note is-ok">
       <app-icon :icon="CheckmarkCircleOutline" :size="15" />
-      <span>{{ status?.records ?? 0 }} 条记录已入库</span>
-      <n-tag v-if="status?.state === 'cached'" size="tiny" :bordered="false" type="warning">来自缓存</n-tag>
+      <span>{{ status?.hint || '返回 ' + (status?.records ?? 0) + ' 条记录' }}</span>
+      <n-tag v-if="status?.cached || status?.state === 'cached'" size="tiny" :bordered="false" type="warning">来自缓存</n-tag>
     </div>
   </n-card>
 </template>

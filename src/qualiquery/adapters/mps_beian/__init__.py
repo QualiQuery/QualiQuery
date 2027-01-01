@@ -69,7 +69,7 @@ class MpsBeianAdapter(Adapter):
         "一次请求只能查一个维度，且必须过拼图验证码",
         "空结果不等于未备案：平台数据存在同步时差",
     )
-    version = "1"
+    version = "2"
 
     async def lookup(self, ctx: LookupContext) -> list[LicenseDraft]:
         field, value = _pick_field(ctx.target)
@@ -110,7 +110,8 @@ class MpsBeianAdapter(Adapter):
             category=Category.MPS_BEIAN,
             license_no_raw=license_no,
             scope=str(scope) if scope else None,
-            status=LicenseStatus.VALID,
+            # 审核时间只能证明有备案记录，没有当前有效性的字段。
+            status=LicenseStatus.UNKNOWN,
             issued_at=str(row.get("audittime")) if row.get("audittime") else None,
             expires_at=None,
             authority=str(row.get("department")) if row.get("department") else None,

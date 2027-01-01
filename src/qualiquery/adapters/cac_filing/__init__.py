@@ -17,9 +17,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-import time
 from typing import Any
+from urllib.parse import urlencode
 
 from qualiquery.adapters.base import (
     Adapter,
@@ -29,10 +30,11 @@ from qualiquery.adapters.base import (
     LicenseStatus,
     LookupContext,
 )
+from qualiquery.adapters.pagination import page_info
 from qualiquery.captcha.base import CaptchaKind
 from qualiquery.core.categories import Category
 from qualiquery.core.normalize import TargetKind
-from qualiquery.net.transport import ParseError
+from qualiquery.net.transport import ParseError, SourceUnavailable, TransportError
 
 log = logging.getLogger("qualiquery.adapters.cac_filing")
 
@@ -53,10 +55,40 @@ REVOKED_STATUSES = frozenset({"PASS_DEACTIVATE"})
 
 MAX_PAGE_SIZE = 50
 
-# 单次查询会打五类接口，而用户往往连着点几个口径。给关键词做一个短 TTL 的全量缓存，
-# 避免同一家公司被重复打五遍（只缓存原始结果，过滤在内存里做）。
-_CACHE: dict[str, tuple[float, list[LicenseDraft]]] = {}
-_CACHE_TTL = 60.0
+# 只共享同一个事件循环中正在进行的相同请求。持久缓存由服务层负责，
+# 避免强制刷新仍读到旧结果，或上游某张表失败时缓存一份不完整的名单。
+_CACHE: dict[tuple[asyncio.AbstractEventLoop, str], asyncio.Task[dict[str, Any]]] = {}
+
+
+async def _fetch_page(ctx: LookupContext, url: str) -> dict[str, Any]:
+    response = await ctx.transport.get(url, headers=HEADERS)
+    data = response.json()
+    if not isinstance(data, dict) or not isinstance(data.get("dataList"), list):
+        raise ParseError("网信办返回结构变更，缺少 dataList 列表")
+    if data.get("code") not in (0, "0", 200, "200", None):
+        raise SourceUnavailable("网信办返回异常状态")
+    if not all(isinstance(row, dict) for row in data["dataList"]):
+        raise ParseError("网信办记录不是对象")
+    return data
+
+
+async def _shared_page(ctx: LookupContext, url: str) -> dict[str, Any]:
+    key = (asyncio.get_running_loop(), url)
+    active = _CACHE.get(key)
+    if active is not None:
+        try:
+            return await asyncio.shield(active)
+        except asyncio.CancelledError:
+            # 发起者超时并关闭自己的 transport，其它请求仍可用各自的上下文重试。
+            if not active.cancelled() or asyncio.current_task().cancelling():
+                raise
+    task = asyncio.create_task(_fetch_page(ctx, url))
+    _CACHE[key] = task
+    try:
+        return await task
+    finally:
+        if _CACHE.get(key) is task:
+            _CACHE.pop(key)
 
 
 class CacFilingAdapter(Adapter):
@@ -75,55 +107,40 @@ class CacFilingAdapter(Adapter):
     ttl_days = 15
     caveats = (
         "按主体名称 / 备案编号 / 产品名做关键词模糊匹配，未命中不代表未备案（可能名称写法不同）",
-        "五类备案分属五个列表，一次查询会并发打五次接口",
+        "按类别请求相应列表，每个列表一次最多取 50 条",
         "接口未公开文档，随时可能变更",
     )
-    version = "2"
+    version = "3"
 
     async def lookup(self, ctx: LookupContext) -> list[LicenseDraft]:
-        keyword = ctx.query_value
         wanted = ctx.params.get("categories")
         if isinstance(wanted, str):
             wanted = [wanted]
+        paths = [path for path, (category, _, _) in PATHS.items() if not wanted or category in wanted]
+        page = max(1, int(ctx.params.get("pageNum") or 1))
+        size = min(MAX_PAGE_SIZE, max(1, int(ctx.params.get("pageSize") or MAX_PAGE_SIZE)))
+        query = urlencode({"page": page, "pageSize": size, "keyword": ctx.query_value})
+        responses = await asyncio.gather(
+            *(_shared_page(ctx, f"{BASE}/api/v3/index/{path}?{query}") for path in paths),
+            return_exceptions=True,
+        )
 
-        cached = _CACHE.get(keyword)
-        if cached and time.monotonic() - cached[0] < _CACHE_TTL:
-            drafts = cached[1]
-        else:
-            drafts = await self._fetch_all(ctx, keyword)
-            _CACHE[keyword] = (time.monotonic(), drafts)
-
-        if not wanted:
-            return drafts
-        allowed = {str(c) for c in wanted}
-        return [d for d in drafts if str(d.category) in allowed]
-
-    async def _fetch_all(self, ctx: LookupContext, keyword: str) -> list[LicenseDraft]:
         drafts: list[LicenseDraft] = []
         seen: set[str] = set()
-        failures = 0
-
-        for path, (category, product_field, subject_field) in PATHS.items():
-            url = f"{BASE}/api/v3/index/{path}?page=1&pageSize={MAX_PAGE_SIZE}&keyword={keyword}"
-            try:
-                resp = await ctx.transport.get(url, headers=HEADERS)
-            except Exception as exc:  # noqa: BLE001 — 单类失败不该拖垮整次查询
-                failures += 1
-                ctx.log("cac %s 查询失败：%s", path, exc)
+        pages: list[dict[str, Any]] = []
+        for path, data in zip(paths, responses, strict=True):
+            if isinstance(data, asyncio.CancelledError):
+                raise data
+            if isinstance(data, BaseException):
+                ctx.failed_paths.append(path)
+                ctx.log("cac %s 查询失败：%s", path, data)
                 continue
-            try:
-                data = resp.json()
-            except ParseError:
-                failures += 1
-                continue
-            rows = data.get("dataList") or []
-            if not isinstance(rows, list):
-                raise ParseError(f"{path} 返回结构变更：dataList 不是数组")
-            for row in rows:
-                if not isinstance(row, dict):
-                    continue
+            category, product_field, subject_field = PATHS[path]
+            rows = data["dataList"]
+            pages.append(page_info(data, len(rows), page, size))
+            for i, row in enumerate(rows):
                 record_no = str(row.get("recordNo") or "")
-                key = record_no or f"{path}:{row.get('id')}"
+                key = record_no or f"{path}:{row.get('id', i)}"
                 if key in seen:
                     continue
                 seen.add(key)
@@ -132,10 +149,19 @@ class CacFilingAdapter(Adapter):
                               subject_field=subject_field, path=path)
                 )
 
-        if failures == len(PATHS):
-            from qualiquery.net.transport import SourceUnavailable
-
-            raise SourceUnavailable("网信办五类备案接口全部请求失败")
+        if not pages:
+            if len(responses) == 1 and isinstance(responses[0], TransportError):
+                raise responses[0]
+            raise SourceUnavailable("网信办所选列表均未取到：" + "、".join(ctx.failed_paths))
+        info = {"returned": len(drafts), "page": page}
+        for key in ("truncated", "inconsistent", "unknown_total"):
+            if any(p.get(key) for p in pages):
+                info[key] = True
+        # 去重后不同表的总数不能直接相加，未取到的列表也不能按 0 计入。
+        if not ctx.failed_paths and all("total" in p for p in pages):
+            if len(pages) == 1 or sum(p["returned"] for p in pages) == len(drafts):
+                info["total"] = sum(p["total"] for p in pages)
+        ctx.pagination = info
         return drafts
 
 
@@ -160,6 +186,7 @@ def _to_draft(
         license_no_raw=license_no,
         scope=scope,
         status=status,
+        status_basis="source" if status != LicenseStatus.UNKNOWN else "hit",
         issued_at=str(row.get("recordDate")) if row.get("recordDate") else None,
         expires_at=None,  # 接口没有失效日期；注销信息在另一份公告里
         authority=str(authority) if authority else None,

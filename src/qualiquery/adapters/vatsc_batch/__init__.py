@@ -116,8 +116,9 @@ class VatscBatchAdapter(Adapter):
         "要判断当前有效性请用「增值电信许可 · 实时查询」（需要过一次验证码）",
         "公告 id 是稀疏的，刷新按区间扫描并跳过空壳页",
     )
-    version = "1"
+    version = "2"
     progress: str | None = None
+    failed_notices: tuple[int, ...] = ()
 
     async def refresh(self, cursor: str | None, ctx: LookupContext) -> AsyncIterator[LicenseDraft]:
         """按公告 id 从新到旧扫描。
@@ -125,6 +126,8 @@ class VatscBatchAdapter(Adapter):
         ``cursor`` = 上次已覆盖到的**最大** id（水位线）。增量刷新时只扫它之上新增的公告；
         没有水位线（首次/--full）就按 ``scan`` 扫一段。
         """
+        self.progress = cursor
+        self.failed_notices = ()
         start = int(ctx.params.get("start") or 600)
         if cursor:
             floor = int(cursor) + 1
@@ -140,7 +143,8 @@ class VatscBatchAdapter(Adapter):
                 resp = await ctx.transport.get(url, headers={"Referer": f"{BASE}/"})
             except TransportError as exc:
                 # 单个公告页抽风（500/超时）不该杀掉整轮扫描
-                log.warning("公告 %s 抓取失败，跳过：%s", nid, exc.message)
+                self.failed_notices += (nid,)
+                log.warning("公告 %s 抓取失败，保留原水位：%s", nid, exc.message)
                 continue
             try:
                 rows = parse_notice(resp.text)
@@ -171,14 +175,15 @@ class VatscBatchAdapter(Adapter):
                         ),
                     },
                 )
-        # 水位线推进到本轮覆盖的最大 id
-        self.progress = str(max(start, int(cursor) if cursor else start))
+        # 只有连续覆盖的区间才能推进水位，已写入的公告可在下轮安全重放。
+        if not self.failed_notices:
+            self.progress = str(start)
 
     async def lookup(self, ctx: LookupContext) -> list[LicenseDraft]:
         """索引型源不联网：查询由 ``core/indexer.lookup_index`` 负责。"""
         from qualiquery.net.transport import SourceUnavailable
 
-        raise SourceUnavailable("该源为索引型，请先刷新索引（qualiquery index vatsc_batch）")
+        raise SourceUnavailable("该源为索引型，请先刷新索引（qualiquery index --source vatsc_batch）")
 
 
 def index_key(draft: LicenseDraft) -> tuple[str, str]:

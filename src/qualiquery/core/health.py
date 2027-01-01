@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy.dialects.sqlite import insert
+
 from qualiquery.core.db import session_scope
 from qualiquery.core.models import SourceState
 
@@ -13,18 +15,21 @@ async def apply_call(
     session, source_id: str, *, ok: bool, error: dict[str, Any] | str | None = None
 ) -> None:
     """在调用方已有的 session 里记账，避免再开一个连接（SQLite 上会互相锁）。"""
-    state = await session.get(SourceState, source_id) or SourceState(source_id=source_id)
-    state.total = (state.total or 0) + 1
+    # 同一来源的多个口径经常同时完成。先查再写会在首次使用时撞主键，随后也会丢计数。
+    fields: dict[str, Any] = {}
     if ok:
-        state.ok = (state.ok or 0) + 1
-        state.last_ok_at = datetime.now(UTC)
+        fields["last_ok_at"] = datetime.now(UTC)
     elif error is not None:
         if isinstance(error, dict):
-            state.last_error = f"{error.get('kind')}: {error.get('message')}"
+            fields["last_error"] = f"{error.get('kind')}: {error.get('message')}"
         else:
-            state.last_error = str(error)
-        state.last_error_at = datetime.now(UTC)
-    session.add(state)
+            fields["last_error"] = str(error)
+        fields["last_error_at"] = datetime.now(UTC)
+    statement = insert(SourceState).values(source_id=source_id, total=1, ok=int(ok), **fields)
+    await session.execute(statement.on_conflict_do_update(
+        index_elements=[SourceState.source_id],
+        set_={"total": SourceState.total + 1, "ok": SourceState.ok + int(ok), **fields},
+    ))
 
 
 async def record_call(

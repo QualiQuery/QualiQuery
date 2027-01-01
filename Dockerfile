@@ -1,43 +1,56 @@
 # QualiQuery 容器镜像
 #
-# 两段构建：先用 node 打前端，再装 Python 依赖。
-# 目标不是"最小镜像"，而是"一条命令能跑起来、且和桌面版行为一致"。
+# 使用与发布流程相同的 wheel 构建脚本，运行时无需 Node、uv 或源码目录。
+ARG PIP_INDEX_URL=https://pypi.org/simple
 
-FROM node:20-slim AS web
+FROM node:22-slim AS web
 WORKDIR /web
 # 只复制依赖清单，让安装层能被缓存
 COPY apps/web/package.json apps/web/pnpm-lock.yaml ./
-# 固定 pnpm 9：pnpm 10 起默认拦截依赖的 build script（esbuild 会报
-# ERR_PNPM_IGNORED_BUILDS 并让安装直接失败）。容器里不值得为这个再引一层配置。
+# 与 CI 固定相同的 pnpm 版本。
 RUN corepack enable && corepack prepare pnpm@9.15.4 --activate \
     && pnpm install --frozen-lockfile --prefer-offline
 COPY apps/web/ ./
 RUN pnpm build
 
 
+FROM python:3.11-slim AS locked
+COPY --from=ghcr.io/astral-sh/uv:0.9.28 /uv /usr/local/bin/uv
+WORKDIR /build
+COPY pyproject.toml uv.lock ./
+RUN uv export --locked --offline --no-config --extra mcp --extra xlsx --no-emit-project --quiet --output-file requirements.txt
+
+FROM locked AS package
+ARG PIP_INDEX_URL
+COPY README.md LICENSE ./
+COPY src/qualiquery ./src/qualiquery
+COPY scripts/build_wheel.py ./scripts/
+COPY .agents/skills/qualiquery/SKILL.md ./.agents/skills/qualiquery/
+COPY apps/web/package.json ./apps/web/
+COPY --from=web /web/dist ./apps/web/dist
+RUN PIP_DEFAULT_TIMEOUT=60 PIP_RETRIES=5 python scripts/build_wheel.py
+
 FROM python:3.11-slim AS runtime
 
-# 默认走阿里云镜像：国内直连 files.pythonhosted.org 实测 75s 后 ReadTimeout，
-# 而清华镜像对部分 wheel 返回 403（实测 setuptools 84.2.1）。
-# 海外用户可 `docker build --build-arg PIP_INDEX_URL=https://pypi.org/simple`。
-ARG PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+# 可用 --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ 选择镜像。
+ARG PIP_INDEX_URL
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    PIP_TRUSTED_HOST=mirrors.aliyun.com \
-    QUALIQUERY_WEB_DIST=/app/apps/web/dist \
     QUALIQUERY_HOME=/data
 
 WORKDIR /app
 
-COPY pyproject.toml README.md LICENSE ./
-COPY src ./src
-COPY --from=web /web/dist ./apps/web/dist
+COPY --from=locked /build/requirements.txt ./
+RUN pip install --index-url "$PIP_INDEX_URL" --timeout 60 --retries 5 --require-hashes --only-binary=:all: -r requirements.txt
+COPY --from=package /build/dist/wheel/*.whl ./
 
-RUN pip install --index-url "$PIP_INDEX_URL" --timeout 60 --retries 5 . \
+RUN pip install --no-index --no-deps ./qualiquery-*.whl \
+    && rm ./qualiquery-*.whl \
+    && pip check \
     && useradd --uid 10001 --create-home appuser \
-    && mkdir -p /data && chown -R appuser:appuser /data /app
+    && mkdir -p /data && chown appuser:appuser /data
 
 USER appuser
 VOLUME ["/data"]

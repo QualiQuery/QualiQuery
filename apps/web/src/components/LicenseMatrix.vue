@@ -9,7 +9,7 @@ import type { LicenseRecordWithRaw } from '@/api/types'
 import { useSourcesStore } from '@/stores/sources'
 import { CATEGORY_ORDER, IMPLEMENTED_CATEGORIES, categoryMeta, sortCategories } from '@/utils/category'
 import { formatDateTime } from '@/utils/datetime'
-import { confidenceLabel, confidenceTone, recordStatusTone, statusText } from '@/utils/format'
+import { confidenceLabel, confidenceTone, recordStatusTone, statusText, supportedStatus } from '@/utils/format'
 
 import CategoryTag from './CategoryTag.vue'
 import EmptyState from './EmptyState.vue'
@@ -116,9 +116,11 @@ function rowStatusMeta(row: MatrixRow): { text: string; tone: 'default' | 'info'
     return { text: '未接入', tone: 'default' }
   }
   if (row.state === 'no-record') {
-    return { text: '无记录', tone: 'default' }
+    return { text: '暂无记录', tone: 'default' }
   }
-  const status = row.records[0]?.status ?? '有效'
+  const statuses = new Set(row.records.map(supportedStatus))
+  if (statuses.size > 1) return { text: '多种状态', tone: 'warning' }
+  const status = [...statuses][0] ?? 'unknown'
   return { text: statusText(status), tone: recordStatusTone(status) }
 }
 </script>
@@ -178,7 +180,7 @@ function rowStatusMeta(row: MatrixRow): { text: string; tone: 'default' | 'info'
             </td>
             <td>
               <span v-if="row.state === 'present'" class="qq-mono">{{ licenseText(row) }}</span>
-              <span v-else-if="row.state === 'no-record'" class="qq-small qq-soft">源已接入，未命中</span>
+              <span v-else-if="row.state === 'no-record'" class="qq-small qq-soft">本地未保存该类记录</span>
               <span v-else class="qq-small qq-soft">该类别尚未接入数据源</span>
             </td>
             <td class="qq-col-validity qq-small">{{ row.state === 'present' ? validityText(row) : '—' }}</td>
@@ -229,7 +231,7 @@ function rowStatusMeta(row: MatrixRow): { text: string; tone: 'default' | 'info'
                     <div>证书编号：<b class="qq-mono">{{ record.license_no ?? '—' }}</b></div>
                     <div>覆盖对象：<b>{{ record.scope ?? '—' }}</b></div>
                     <div>发证机构：<b>{{ record.authority ?? '—' }}</b></div>
-                    <div>状态：<b>{{ statusText(record.status) }}</b></div>
+                    <div>状态：<b>{{ statusText(supportedStatus(record)) }}</b></div>
                     <div>签发：<b>{{ formatDateTime(record.issued_at) }}</b></div>
                     <div>观测：<b>{{ formatDateTime(record.observed_at) }}</b></div>
                   </div>

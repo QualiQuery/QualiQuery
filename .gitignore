@@ -44,6 +44,7 @@ data/tmp*/
 
 # 构建产物
 apps/web/dist/
+apps/web/dist-demo/
 
 # 本地 E2E 与安装运行产物
 .e2e/
@@ -66,6 +67,11 @@ tmp_ref/
 
 # 打包/体积测算临时目录（只在本机出现，绝不要提交）
 /tmp_*/
+/pip-build-env-*/
+/pip-build-tracker-*/
+/pip-ephem-wheel-cache-*/
+/pip-install-*/
+/pip-download-*/
 
 # 备份与临时导出
 config.yml.bak

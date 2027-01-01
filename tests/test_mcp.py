@@ -61,6 +61,8 @@ def test_server_json_matches_code():
     )
     code_tools = {tool.name for tool in mcp_server.server._tool_manager.list_tools()}
     assert {tool["name"] for tool in spec["tools"]} == code_tools
+    parameters = {t.name: set(t.parameters["properties"]) for t in mcp_server.server._tool_manager.list_tools()}
+    assert {t["name"]: set(t["input"]) for t in spec["tools"]} == parameters
     assert spec["version"] == __version__
     assert spec["annotations"]["read_only_hint"] is True
 
@@ -96,6 +98,21 @@ async def test_quali_institutions_envelope():
     _assert_envelope(data, "quali_institutions")
     assert data["ok"] is True
     assert data["count"] >= 9
+    assert data["categories"]["algorithm"] == "算法备案"
+
+
+async def test_explicit_empty_scope_never_expands_to_default_sources(monkeypatch):
+    async def unexpected(*args, **kwargs):
+        pytest.fail("invalid scope must not dispatch")
+
+    monkeypatch.setattr(mcp_server, "quick_query", unexpected)
+    monkeypatch.setattr("qualiquery.core.entity.run_entity", unexpected)
+    for scope in ([], [" "], ["algorithm", ""]):
+        data = _loads(await mcp_server.quali_entity("示例", categories=scope))
+        assert data["error"]["kind"] == "bad_request"
+    for case in ({"targets": []}, {"targets": [" "]}, {"pairs": []}, {"pairs": [{"channel": "genai"}]}):
+        data = _loads(await mcp_server.quali_batch(["示例"], **case))
+        assert data["error"]["kind"] == "bad_request"
 
 
 @pytest.mark.asyncio

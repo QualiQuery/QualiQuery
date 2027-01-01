@@ -42,13 +42,16 @@ DSH_MANAGER_SERVER_MODULE = "@deepseek-ai/dsh-mcp-manager/server"
 DSH_PROFILE_DEFAULT = "desktop"
 DSH_PATCH_FILENAME = "cordis.patch.yml"
 DSH_TOOL_CALL_TIMEOUT_MS = 190000
+DSH_MCP_HTTP_PORT = 16182
+DSH_MCP_HTTP_URL_TEMPLATE = "http://127.0.0.1:{port}/mcp"
 DSH_CONNECTOR_NOTE = (
     "DSH 连接器配置为 profile 级：只改写了 cordis.patch.yml 中的 "
     f"{DSH_CONNECTOR_ID} 行，未安装插件，也未修改 profile 的 package.json。"
 )
 DSH_NEXT_STEP_TEMPLATE = (
     "已把 QualiQuery 的 MCP connector 行写入 DSH profile patch（{patch_path}）。"
-    "请重启 DSH 或新开会话，然后打开「插件 → 连接器」查看。"
+    "DSH 默认走 streamable-HTTP（{url}）；请确认 QualiQuery 服务已启动（serve 默认开启内嵌 MCP HTTP），"
+    "再重启 DSH 或新开会话，然后打开「插件 → 连接器」查看。"
 )
 
 _MISSING = object()
@@ -945,20 +948,35 @@ def _uninstall_toml_config(path: Path, *, dry_run: bool, backup: bool) -> FileOp
 # ---------------------------------------------------------------------------
 
 
-def build_dsh_connector_item(data_dir: Path | str) -> dict[str, Any]:
-    """生成写入 profile ``cordis.patch.yml`` 的 mcp-manager 连接器行。"""
+def _mcp_http_port(data_dir: Path) -> int:
+    """读取数据目录配置里的 MCP HTTP 端口；缺失/损坏时回退默认值。"""
+    try:
+        raw = yaml.safe_load((data_dir / "config.yml").read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return DSH_MCP_HTTP_PORT
+    mcp = raw.get("mcp") if isinstance(raw, dict) else None
+    port = mcp.get("port") if isinstance(mcp, dict) else None
+    if isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536:
+        return port
+    return DSH_MCP_HTTP_PORT
+
+
+def build_dsh_connector_item(data_dir: Path | str, *, port: int | None = None) -> dict[str, Any]:
+    """生成写入 profile ``cordis.patch.yml`` 的 mcp-manager 连接器行。
+
+    默认走 streamable-HTTP：地址取数据目录 config.yml 的 ``mcp.port``，
+    随 ``qualiquery serve`` 启动的内嵌 MCP HTTP 服务；不需要 DSH 拉子进程。
+    """
     data_path = _absolute_path(data_dir)
-    command, args = _launcher_command()
+    if port is None:
+        port = _mcp_http_port(data_path)
     return {
         "id": DSH_CONNECTOR_ID,
         "name": DSH_MANAGER_SERVER_MODULE,
         "config": {
             "serverName": SERVER_KEY,
-            "transport": "stdio",
-            "command": command,
-            "args": list(args),
-            "env": server_env(data_path),
-            "cwd": str(data_path),
+            "transport": "streamable-http",
+            "url": DSH_MCP_HTTP_URL_TEMPLATE.format(port=port),
             "toolCallTimeoutMs": DSH_TOOL_CALL_TIMEOUT_MS,
         },
     }
@@ -1748,7 +1766,10 @@ def _install_dsh_client(
             skill_error = str(exc)
     extra = {
         "connector_id": DSH_CONNECTOR_ID,
-        "next_step": DSH_NEXT_STEP_TEMPLATE.format(patch_path=patch_path),
+        "next_step": DSH_NEXT_STEP_TEMPLATE.format(
+            patch_path=patch_path,
+            url=item["config"]["url"],
+        ),
         "note": DSH_CONNECTOR_NOTE,
     }
     return _assemble_install_result(

@@ -1,106 +1,123 @@
-<p align="center">
-  <h1 align="center">QualiQuery</h1>
-  <p align="center"><b>One input, every Chinese corporate licence — from 9 government portals.</b></p>
-  <p align="center">Type a company name (or a domain) and get a timestamped licence matrix with evidence.</p>
-</p>
+# QualiQuery
 
-<p align="center">
-  <img src="https://img.shields.io/badge/python-3.11-blue?style=flat-square" alt="Python">
-  <img src="https://img.shields.io/badge/FastAPI-0.1x-009688?style=flat-square" alt="FastAPI">
-  <img src="https://img.shields.io/badge/Vue-3-42b883?style=flat-square" alt="Vue">
-  <img src="https://img.shields.io/badge/MCP-ready-6b4eff?style=flat-square" alt="MCP">
-  <img src="https://img.shields.io/badge/version-0.1.4-orange?style=flat-square" alt="Version">
-  <img src="https://img.shields.io/badge/installer-31.51%20MiB-orange?style=flat-square" alt="Installer">
-  <img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="License">
-</p>
+[简体中文](README.md) · **English**
 
-![One-shot lookup: input → wait → results](docs/screenshots/demo.gif)
+Check public filings and licences for a company in mainland China by legal name, domain or Unified Social Credit Code (USCC). Each report shows **who owns a record, what supports its status and which checks failed**.
 
-## What it is
+[Windows x64 · 0.1.4](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.4/QualiQuery_0.1.4_x64-setup.exe) · [19-second video](docs/screenshots/demo-en.mp4) · [Try the offline report](#try-the-offline-report) · [Connect an AI client](#connect-an-ai-client) · [Coverage](docs/CAPABILITY.md)
 
-A Chinese company's licences are scattered across **nine government portals**, each with its own
-domain, form and CAPTCHA, often split province by province. QualiQuery collapses them into
-**one input box → one licence matrix → one evidence chain**.
+<!-- mcp-name: io.github.QualiQuery/qualiquery -->
 
-Covered (as of 2026-12): MIIT ICP filing (site / app / mini-program / quick-app / blacklist),
-MIIT telecom licences, CAC algorithm / deep-synthesis / generative-AI / blockchain filings,
-MPS cyber-filing, SAMR food production & business licences,
-NMPA medical-device operations, customs credit & declaration, MCT online-culture licence,
-NRTA radio/TV production licence, CNIPA patent announcements.
+[![CI](https://github.com/QualiQuery/QualiQuery/actions/workflows/ci.yml/badge.svg)](https://github.com/QualiQuery/QualiQuery/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/qualiquery)](https://pypi.org/project/qualiquery/)
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Use it from AI (MCP)
+![Fictional company report. The algorithm filing has evidence of validity. The AI product matches by name but belongs to another company.](docs/screenshots/report-en.png)
 
-QualiQuery ships an MCP server (five read-only tools) **and** an Agent Skill that teaches the
-model when to use which tool and how to read the evidence. One command configures the AI
-clients installed on your machine:
+## Try the offline report
+
+The screenshot shows the **0.1.5 development demo**. Select the review filter and expand the generative AI filing. The product includes “Qinglan” in its name, but the filing lists a different company. The report excludes it from the verified count.
+
+Download `qualiquery-offline-demo` from a [CI run](https://github.com/QualiQuery/QualiQuery/actions/workflows/ci.yml) that includes the demo, unzip it and open `index.html`. Alternatively, build it from the repository root using Node.js 22 and pnpm 9.
 
 ```bash
-pip install "qualiquery[mcp]==0.1.4"
-qualiquery mcp-install     # auto-detects Claude Code / Codex / Cursor / VS Code / DSH / ...
+pnpm --dir apps/web install --frozen-lockfile
+pnpm --dir apps/web demo:build
 ```
 
-It writes MCP configuration plus `SKILL.md` into `.agents/skills` (or `.claude/skills` for
-Claude Code), backs up each edited config as `.qualiquery.bak`, and is idempotent. Use
-`--list-clients`, `--dry-run`, `--client <name>`, `--scope project` or `--uninstall`.
-For DSH it writes the official **MCP connector row** (`mcp-server-qualiquery`, `@deepseek-ai/dsh-mcp-manager/server`) to the profile `cordis.patch.yml` and installs the Skill; no plugin is needed.
-Skill only: `npx skills add QualiQuery/QualiQuery --skill qualiquery -a claude-code -a codex -a cursor -y`.
+Open `apps/web/dist-demo/index.html` and select English. Expand the evidence, download Markdown or print to PDF. All data is fictional. The demo works offline. The main application and most source records are in Chinese.
 
-Then ask: *"What licences does 北京百度网讯科技有限公司 hold?"* — the model calls `quali_entity`
-and gets a structured file (numbers, status, validity) instead of scraped HTML.
-Tools: `quali_entity`, `quali_query`, `quali_batch`, `quali_institutions`, `quali_sources`.
-See [docs/MCP.md](docs/MCP.md).
+## Windows desktop
 
-## Install
+[Download installer](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.4/QualiQuery_0.1.4_x64-setup.exe) · [Release notes and SHA256](docs/RELEASE-NOTES-0.1.4.md) · [All releases](https://github.com/QualiQuery/QualiQuery/releases)
 
-| You are | Pick | What you need |
-| --- | --- | --- |
-| A user | **Windows installer** — `QualiQuery_0.1.4_x64-setup.exe` (31.51 MiB) | nothing |
-| Self-hosting | **Docker** — `docker compose up -d` → `http://127.0.0.1:8000` | Docker |
-| A developer | **Source** — `pip install -e . && qualiquery serve` | Python 3.11 / Node 18+ |
+The **0.1.4 release** includes its Python runtime. Enter a company's full Chinese name to see results grouped by agency. Use the quick lookup for a single website filing or the console for batch jobs. Query previews and snapshot replay described below require the development build.
 
-The desktop build listens on loopback only and lives in the tray. The Docker image contains the
-prebuilt UI and persists data in a named volume; Playwright is **not** included, so the two
-three browser-driven channels (NMPA, customs, patents) degrade to "not fetched" with an explicit
-reason. The Windows installer also ships no browser; source installs get them with
-`pip install -e ".[browser]"`. The desktop app (v0.1.4+) can check for updates under
-Settings → Update, falling back to GitHub acceleration mirrors if direct GitHub is unreachable;
-see [docs/UPDATE.md](docs/UPDATE.md).
+The installer lacks an Authenticode signature, so Windows may show an unknown publisher. Verify the download and SHA256. The `.exe.sig` file is for [in-app updates](docs/UPDATE.md).
 
-## Honest boundaries
+**Windows portable preview (0.1.5).** Download `qualiquery-windows-portable-preview` from a manual CI run, verify the checksum, extract the entire inner ZIP and launch `QualiQuery.exe`. It opens a browser on localhost. Type `q` and press Enter in the console to stop it. The unsigned preview includes XLSX support for the broadcasting directory and has no automatic updater. Keep the adjacent `portable-data` directory private.
 
-- **Public entry points only.** No login bypass, no signature reversing, no paid CAPTCHA services.
-  CAPTCHAs that cannot be solved programmatically are labelled `MANUAL_ONCE` — including the
-  7-character telecom code that real humans also fail.
-- **`ok: false` ≠ "no licence".** A blocked or timed-out source is reported as such; only
-  `records_count: 0` means "queried, found nothing".
-- **Coverage is uneven and documented** ([docs/CAPABILITY.md](docs/CAPABILITY.md)):
-  the telecom issuance list only contains ministry-level licences, the NRTA roster only covers
-  centrally-administered units, food-business search only works for Chongqing entities.
-- **Not a legal opinion.** Data comes from public government pages, as of the timestamp shown.
+## Connect an AI client
 
-## How it works
+Use Python 3.11 or later. The example previews the Codex configuration before applying it. Replace `codex` with another name from `--list-clients` as needed.
 
-12 adapters behind a three-layer model — *agency → query mode → data source* — so one query mode
-can be served by several sources (e.g. telecom licence via the MIIT live endpoint **or** the
-Chongqing credit portal). Every adapter declares its channel (`lookup` / `index`), CAPTCHA kind
-and caveats, and the capability matrix is **generated from those declarations** so the docs
-cannot drift from the code.
+```bash
+python -m pip install "qualiquery[mcp]==0.1.4"
+qualiquery mcp-install --list-clients
+qualiquery mcp-install --client codex --dry-run
+qualiquery mcp-install --client codex
+```
 
-Anti-bot work in this repo is limited to public, non-authenticated challenges: gap sliders and
-AJ-Captcha jigsaw puzzles are solved programmatically (~20 ms), SIL slide is handled by a
-page-context session, and the CAC filing API turned out to support `keyword` filtering natively
-(no CAPTCHA at all). Where a source needs an account or a behaviour test, we say so.
+Start a new session. Try “Check algorithm and generative AI filings for this company. Include the source and observation time. Separate uncertain ownership, partial results and failed checks.” Include the registered Chinese company name.
 
-## Docs
+| Task | MCP tool |
+| --- | --- |
+| Check a company across applicable categories or a selected subset | `quali_entity` |
+| Run a single agency check | `quali_query` |
+| Check multiple inputs against selected channels | `quali_batch` |
+| Discover agencies, supported inputs and source limitations | `quali_institutions`, `quali_sources` |
 
-- [docs/CAPABILITY.md](docs/CAPABILITY.md) — capability matrix (agency / mode / source × auto × realtime × CAPTCHA)
-- [docs/DESIGN.md](docs/DESIGN.md) — design decisions, including why some CAPTCHAs are not attacked
-- [docs/PACKAGING.md](docs/PACKAGING.md) — packaging notes and size ledger (44.6 MiB → 25.6 MiB for v0.1.0; v0.1.4 installer 31.51 MiB)
-- [docs/MCP.md](docs/MCP.md) — MCP setup for Claude Desktop / Cursor / Cline
-- [docs/FIELD-COVERAGE.md](docs/FIELD-COVERAGE.md) — per-channel field resolution, generated
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS40IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.4%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
 
-## Licence
+These shortcuts require `uv` and configure MCP only. If MCP is already configured, install the [agent skill](.agents/skills/qualiquery/SKILL.md) separately.
 
-MIT for the code. Data belongs to the original government portals; cite source and fetch time.
+```bash
+npx skills add QualiQuery/QualiQuery --skill qualiquery -a codex
+```
 
-> For personal study and technical exchange. No bulk resale, no bypassing authentication.
+[Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery) · [Client configuration, removal and troubleshooting](docs/MCP.md)
+
+Version 0.1.4 uses stdio. In the 0.1.5 source tree, DeepSeek Harness defaults to `http://127.0.0.1:16182/mcp` and requires the local server to be running. Other clients still default to stdio.
+
+## Run the development build
+
+**Prebuilt wheel.** Download `qualiquery-wheel` from a CI run that includes it. Unzip it and use a Python 3.11+ virtual environment in the extracted directory. This preview includes the Web UI and has not been released on PyPI.
+
+```bash
+python -m pip install "./qualiquery-0.1.5-py3-none-any.whl[mcp,xlsx]"
+qualiquery serve
+```
+
+**From source.** In the repository root, use a Python 3.11+ virtual environment, Node.js 22 and pnpm 9.
+
+```bash
+python -m pip install -e ".[mcp,xlsx]"
+pnpm --dir apps/web install --frozen-lockfile
+pnpm --dir apps/web build
+qualiquery serve
+```
+
+Open [company lookup](http://127.0.0.1:8000/entity) or the [English demo](http://127.0.0.1:8000/demo?lang=en). For Docker, run `docker compose up -d --build`. Compose binds port 8000 to loopback and stores data in the `qualiquery-data` volume. Keep unauthenticated services private.
+
+| Development API | Result |
+| --- | --- |
+| `GET /api/entity/plan?value=Example&categories=algorithm&categories=genai` | Preview the input type, planned tasks and skipped checks without contacting any source |
+| `POST /api/entity` | Send `{"value":"企业全称","categories":["algorithm","genai"],"format":"md"}` with a real legal name to get JSON and Markdown in one response |
+| `GET /api/entity/history/{history_id}` | Replay a saved report without another upstream query |
+| `GET /api/entity/history/{history_id}/comparisons` | List up to 24 other snapshots matching the query, resolved company and scope |
+| `GET /api/entity/history/{history_id}/evidence/{channel_id}/{index}` | Retrieve saved fields by zero-based row index within a channel. Returns 404 for missing or damaged evidence |
+
+Select algorithm and generative AI filings under **查询范围** to limit a search to those categories. Expand **查看机构与来源** to preview the agencies before submitting. Omit `categories` in the API to check all applicable categories. A domain lookup first checks the ICP operator.
+
+Examples and legacy shared links prefill the form. Submitting it sends the search term to applicable sources.
+
+- **Share a report.** Choose **导出离线网页** to save one printable HTML file. It includes company names, licence numbers, evidence summaries and gaps. Raw responses stay local. Check the contents before sharing.
+- **Compare records.** With history enabled, choose a baseline in **主体档案**. Changes to individual licence numbers remain visible even if totals match. Incomplete checks, uncertain ownership and stale indexes are flagged separately.
+- **Verify the evidence.** Open **证据** to inspect saved fields after a local integrity check. The roster date, collection time and report date can differ. Deleting a history entry removes its report. Extracted evidence and cached results have separate [retention settings](config.example.yml).
+
+## Reading a report
+
+- **Check ownership.** Domain searches use ICP filings to identify the operator. If the filing is incomplete or ambiguous, use the full legal name. Check the USCC when names alone leave room for doubt.
+- **Check the evidence.** A source status, an inference from an expiry date and a simple search hit support different conclusions. Uncertain owners and conflicting statuses for the same licence are excluded from the verified count.
+- **Check coverage.** The [capability matrix](docs/CAPABILITY.md) lists nine agencies and 20 implemented checks out of 21. Input type, geography, local dependencies and upstream availability determine which checks can run. An incomplete page, empty index, timeout or search with no hits cannot establish the absence of a licence.
+
+Food production coverage is limited to Gansu, food retail to Chongqing and the broadcasting directory to central organisations in Beijing. For snapshot sources, use `qualiquery index --source SOURCE_ID` when prompted. Live telecom licensing requires human input. Some medical device, customs refresh and patent checks require a browser. For a source installation, run `python -m pip install -e ".[browser]"` and `python -m playwright install chromium`. The desktop and Docker builds omit the browser engine.
+
+## Contribute
+
+Run `python examples/adapter_demo.py` to turn an offline fixture into structured records. Redacted examples that improve regional coverage or reproduce mistaken identity matches are particularly useful.
+
+[Contributing](CONTRIBUTING.md) · [Working example](examples/adapter_demo.py) · [Adapter guide](docs/adapter-guide.md) · [Architecture](docs/DESIGN.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+
+Code is licensed under [MIT](LICENSE). Thanks to [HG-ha/ICP_Query](https://github.com/HG-ha/ICP_Query) for the ICP reference implementation. Source platforms retain rights to their data. Use this project for research and learning, respect source access rules and verify material findings with the issuing authority. Reports describe observations and do not constitute legal advice.

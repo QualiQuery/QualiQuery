@@ -22,22 +22,25 @@ import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import EvidenceDrawer from '@/components/EvidenceDrawer.vue'
 import PageHeader from '@/components/PageHeader.vue'
-import { entityApi } from '@/components/entity/entityClient'
+import { categoryMeta } from '@/utils/category'
+import { detectTarget, targetKindLabel } from '@/utils/detect'
+import { entityApi, hasSnapshot, type EntityPlan } from '@/components/entity/entityClient'
+import { downloadHtmlReport } from '@/components/entity/exportHtml'
 import EntityCard from '@/components/entity/EntityCard.vue'
 import EntityGroupTable from '@/components/entity/EntityGroupTable.vue'
 import EntityMissingList from '@/components/entity/EntityMissingList.vue'
 import EntityOverview from '@/components/entity/EntityOverview.vue'
+import EntitySnapshot from '@/components/entity/EntitySnapshot.vue'
 import EntityProgress from '@/components/entity/EntityProgress.vue'
 import EntitySkippedList from '@/components/entity/EntitySkippedList.vue'
 import EntityZeroResult from '@/components/entity/EntityZeroResult.vue'
 import { buildCoverage, buildGroups, buildMissing, buildOverview } from '@/components/entity/grouping'
-import { buildSkips } from '@/components/entity/skips'
+import { buildSkips, humanizeSkipReason } from '@/components/entity/skips'
 import {
   coverageText,
   entityTitle,
   fallbackMarkdown,
   markdownFilename,
-  prepareMarkdownForDownload,
   reportDocumentTitle,
   summaryText,
 } from '@/components/entity/text'
@@ -48,23 +51,7 @@ import { downloadText } from '@/utils/export'
 import { copyText } from '@/utils/format'
 import type { IcpRowView } from '@/utils/icp'
 
-/**
- * `/entity` 一键全查 —— 产品主入口。
- *
- * 与「机构速查」的分工：
- * - 机构速查是**先选机构、再查一条**（用户已经知道该找谁）；
- * - 一键全查是**只给一个名字**，后端并行打完所有已接入口径，按机构分组返回。
- *
- * 改这个页面时别破坏这几条：
- * 1. `POST /api/entity` 是同步聚合接口，没有流式事件 —— 查询中只给「预计最多 N 个口径 +
- *    正在跑的机构 + 已等待时长」，**不显示「已完成 0/N」这种永远不动的假进度**；
- * 2. 数字只有一个来源：后端 `summary` + `channels` + `skipped`（见 grouping.buildCoverage）。
- *    口径总数 = channels.length + skipped.length；页头「数据源」是适配器数（/api/sources），
- *    两者不是一回事，本页不做换算；
- * 3. 单个口径失败不影响整份结果，失败的口径进「未取到」；「应答但无记录」是负证据，
- *    和失败分开统计；`skipped` 是**按设计没查**，单独一块并给去机构速查的链接；
- * 4. 列定义永远来自 `/api/schema`（ResultTable 负责），本页不硬编码任何列。
- */
+// 口径预览仅供参考，实际覆盖按报告的 channels 和 skipped 结算。
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
@@ -72,7 +59,7 @@ const institutions = useInstitutionsStore()
 const schema = useSchemaStore()
 
 /** 示例值：三个输入形态各给一个，用户一眼就知道这个框吃哪种输入 */
-const SAMPLES = ['腾讯', 'baidu.com', '91500107663584502W'] as const
+const SAMPLES = ['深圳市腾讯计算机系统有限公司', 'baidu.com', '91500107663584502W'] as const
 
 const keyword = ref('')
 const loading = ref(false)
@@ -80,7 +67,10 @@ const loadingElapsedMs = ref(0)
 const result = ref<EntityLookupResponse | null>(null)
 const errorText = ref<string | null>(null)
 const inputError = ref<string | null>(null)
-const exporting = ref(false)
+const detailOpen = ref(false)
+const archived = ref(false)
+const readingSnapshot = ref(false)
+let requestSequence = 0
 const historyItems = ref<HistoryItem[]>([])
 
 /** 零结果态默认收起未取到明细（十几条「无记录」不值得铺满屏） */
@@ -95,6 +85,7 @@ const lastRequested = ref('')
 
 const inspectShow = ref(false)
 const inspectRecord = ref<LicenseRecordWithRaw | null>(null)
+const evidenceNote = ref('')
 
 let timer: ReturnType<typeof setInterval> | null = null
 let startedAt = 0
@@ -114,24 +105,48 @@ const isZeroResult = computed(
 
 /** 「只看可能不相关」时只保留有非精确匹配行的机构 */
 const visibleGroups = computed(() =>
-  unrelatedOnly.value ? groups.value.filter((group) => group.unrelatedCount > 0) : groups.value,
+  unrelatedOnly.value && !printing.value ? groups.value.filter((group) => group.unrelatedCount > 0) : groups.value,
 )
 
 const missingExpanded = computed(() => missingOpen.value || printing.value)
 
-/**
- * 查询中「正在跑哪些机构」：来自机构目录（`/api/institutions`）的可用口径。
- * 目录没加载出来时，进度卡会退化成一句「正在并行查询各监管口径」，不编数字。
- */
-const progressTargets = computed(() =>
-  institutions.availableItems
-    .map((institution) => ({
-      id: institution.id,
-      label: institution.label,
-      channels: (institution.channels ?? []).filter((channel) => channel.available).length,
-    }))
-    .filter((item) => item.channels > 0),
-)
+const inputKind = computed(() => detectTarget(keyword.value).kind)
+const categories = ref<string[]>([])
+const catalog = ref<Record<string, string>>({})
+const preview = ref<EntityPlan>()
+const scopeOpen = ref(false)
+const scopeLabel = computed(() => categories.value.length
+  ? categories.value.map(id => categoryMeta(id).short).join('、')
+  : '全部适用类别')
+const planError = ref(false)
+watch([inputKind, categories], async ([kind, selected], _, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
+  preview.value = undefined
+  planError.value = false
+  inputError.value = null
+  try {
+    const plan = await entityApi.plan(kind, selected)
+    if (stale) return
+    if (typeof plan?.planned !== 'number' || !Array.isArray(plan.skipped)) throw new Error('invalid plan')
+    preview.value = plan
+    catalog.value = plan.categories ?? {}
+  } catch {
+    if (!stale) planError.value = true
+  }
+}, { immediate: true })
+
+function toggleCategory(id: string) {
+  categories.value = categories.value.includes(id)
+    ? categories.value.filter(key => key !== id)
+    : [...categories.value, id]
+}
+
+function retryReport() {
+  if (!result.value) return
+  categories.value = result.value.filtered_categories ?? []
+  void runLookup(result.value.query)
+}
 
 function startTimer(): void {
   stopTimer()
@@ -147,16 +162,18 @@ function stopTimer(): void {
   timer = null
 }
 
-/** 把查询词写进地址栏：刷新 / 分享 / 从历史回跳都能复现同一份结果 */
-function syncRoute(value: string): void {
-  const current = typeof route.query.value === 'string' ? route.query.value : ''
-  if (current === value) return
-  void router.replace({ name: 'entity-lookup', query: { value } })
+function openHistory(item: HistoryItem): void {
+  if (hasSnapshot(item)) {
+    void router.push({ name: 'entity-lookup', query: { snapshot: String(item.id) } })
+  } else {
+    keyword.value = item.keyword
+    message.info('这条历史只有摘要，已填入查询词。点击全查可重新查询。')
+  }
 }
 
 async function loadHistory(): Promise<void> {
   try {
-    const response = await historyApi.list({ type: 'entity', limit: 6 })
+    const response = await historyApi.list({ type: 'entity', limit: 24 })
     historyItems.value = (response.items ?? []).filter((item) => item.keyword)
   } catch {
     // 历史接口挂了不该挡住主流程：只是少一个复用入口
@@ -171,11 +188,8 @@ async function loadHistory(): Promise<void> {
  * 直接把 `Method Not Allowed` 丢给用户读不出任何信息，所以这里翻译一次。
  */
 function lookupErrorText(cause: unknown): string {
-  if (!(cause instanceof ApiError)) return '查询失败：无法连接后端或后端未实现 POST /api/entity'
-  if (cause.code === 404 || cause.code === 405) {
-    return `后端还没有实现 POST /api/entity（HTTP ${cause.code}）。前端已按契约实现，接口上线后无需改动。`
-  }
-  if (cause.code === 0 || cause.code === -1) return `查询失败：${cause.message}`
+  if (!(cause instanceof ApiError)) return '未连接到查询服务，请确认服务已启动后再试。'
+  if (cause.code === 404 || cause.code === 405) return '当前服务不支持一键全查，请检查服务版本。'
   return cause.message
 }
 
@@ -185,13 +199,23 @@ function lookupErrorText(cause: unknown): string {
  * 空输入不走请求（后端一定会 400）；失败时清空旧结果，避免用户把上一次的
  * 结果当成这一次的。
  */
-async function runLookup(raw: string): Promise<void> {
+async function runLookup(raw: string, snapshotId?: string): Promise<void> {
   const value = String(raw ?? '').trim()
-  if (!value) {
+  if (!value && !snapshotId) {
     inputError.value = '请先输入公司名称、域名或统一社会信用代码'
     return
   }
-  if (loading.value) return
+  if (!snapshotId && categories.value.length && !Object.keys(catalog.value).length) {
+    inputError.value = '当前服务无法确认指定范围，请检查服务版本或刷新页面。'
+    return
+  }
+  scopeOpen.value = false
+  const request = ++requestSequence
+  result.value = null
+  inspectShow.value = false
+  detailOpen.value = false
+  archived.value = false
+  readingSnapshot.value = Boolean(snapshotId)
 
   inputError.value = null
   errorText.value = null
@@ -204,26 +228,38 @@ async function runLookup(raw: string): Promise<void> {
   startTimer()
 
   try {
-    const response = await entityApi.lookup(value)
+    const response = snapshotId ? await entityApi.snapshot(snapshotId) : await entityApi.lookup(value, categories.value)
+    if (request !== requestSequence) return
     if (!response || response.ok === false) {
       result.value = null
-      errorText.value = '本次查询没有可用的聚合结果（后端返回 ok=false），请换个写法再试。'
+      errorText.value = '本次没有可用结果，请核对输入。'
       return
     }
     result.value = response
-    syncRoute(value)
-    void loadHistory()
+    keyword.value = response.query
+    if (snapshotId) categories.value = response.filtered_categories ?? []
+    archived.value = Boolean(snapshotId)
+    if (!snapshotId) {
+      // 刷新时回放刚才的报告。未开启历史的用户只在当前页保留结果。
+      const query = response.history_id == null ? {} : { snapshot: String(response.history_id) }
+      void router.replace({ name: 'entity-lookup', query })
+      void loadHistory()
+    }
   } catch (cause) {
+    if (request !== requestSequence) return
     result.value = null
-    errorText.value = lookupErrorText(cause)
+    errorText.value = snapshotId ? '无法读取该快照，可能已删除或只保存了摘要。未发起新查询。' : lookupErrorText(cause)
   } finally {
-    stopTimer()
-    loading.value = false
+    if (request === requestSequence) {
+      stopTimer()
+      loading.value = false
+      readingSnapshot.value = false
+    }
   }
 }
 
 function submit(): void {
-  void runLookup(keyword.value)
+  if (!loading.value) void runLookup(keyword.value)
 }
 
 async function copySummary(): Promise<void> {
@@ -236,45 +272,23 @@ async function copySummary(): Promise<void> {
   else message.error('复制失败，请手动拖选复制')
 }
 
-/**
- * 导出 Markdown：调 `GET /api/entity?...&format=md` 拿服务端原文，前端只负责下载。
- *
- * - 下载前只做**展示型**修正：UTC 时间戳转本地时间、状态码翻中文（见 text.ts），
- *   章节结构与数字一律不动；
- * - 后端 404 / 405（端点没上线 / 部署的是旧版本）时才用本地兜底，兜底结构对齐页面；
- * - 文件名全中文 `资质全查-腾讯-2026-12-22-0003.md`，Windows 双击可打开。
- */
-async function exportMarkdown(): Promise<void> {
-  if (!result.value) {
-    message.warning('还没有可导出的查询结果')
-    return
-  }
-  exporting.value = true
-  const filename = markdownFilename(result.value)
+/** 只导出当前快照。筛选控制屏幕视图，所有导出保留完整记录。 */
+function exportHtml(): void {
+  if (!result.value) return
   try {
-    const text = await entityApi.markdown(result.value.query || keyword.value)
-    const raw = typeof text === 'string' ? text : ''
-    const content = prepareMarkdownForDownload(raw)
-    if (!content.trim()) throw new ApiError(-1, '后端没有返回 Markdown 内容')
-    downloadText(filename, content, 'text/markdown;charset=utf-8')
-    message.success('已导出 Markdown（内容由服务端 /api/entity?format=md 生成）')
-  } catch (cause) {
-    const reason = cause instanceof ApiError ? cause.message : '接口不可用'
-    const notImplemented = cause instanceof ApiError && (cause.code === 404 || cause.code === 405)
-    // 契约：Markdown 由后端给；只有端点不存在（404/405）时才用本地兜底
-    if (notImplemented) {
-      if (result.value) {
-        downloadText(filename, fallbackMarkdown(result.value), 'text/markdown;charset=utf-8')
-        message.warning(`服务端 Markdown 不在线（${reason}），已导出本地兜底版本（结构对齐页面）`)
-      } else {
-        message.error(`导出失败：${reason}`)
-      }
-      return
-    }
-    message.error(`导出失败：${reason}。可以改用右上角「打印 / 另存 PDF」出报告。`)
-  } finally {
-    exporting.value = false
+    downloadHtmlReport(result.value)
+    message.success('已导出离线报告，分享前请核对主体和证号。')
+  } catch {
+    message.error('无法生成离线网页，请尝试导出 Markdown。')
   }
+}
+
+function exportMarkdown(): void {
+  if (!result.value) return
+  const report = result.value
+  const content = report.markdown?.trim() ? report.markdown : fallbackMarkdown(report)
+  downloadText(markdownFilename(report), content, 'text/markdown;charset=utf-8')
+  message.success('已导出本次报告')
 }
 
 /**
@@ -317,9 +331,24 @@ async function printReport(): Promise<void> {
   }
 }
 
-function openInspect(row: IcpRowView): void {
+async function openInspect(row: IcpRowView): Promise<void> {
   inspectRecord.value = row.raw
   inspectShow.value = true
+  evidenceNote.value = ''
+  const report = result.value
+  if (!archived.value || report?.history_id == null) return
+  const channel = report.channels.find(item => item.records.includes(row.raw))
+  if (!channel) return
+  evidenceNote.value = '正在读取本地证据…'
+  try {
+    const fields = await entityApi.evidence(report.history_id, channel.channel_id, channel.records.indexOf(row.raw))
+    if (inspectRecord.value !== row.raw || result.value !== report) return
+    inspectRecord.value = { ...row.raw, payload: fields.payload, observation_id: fields.observation_id,
+      channel_sha256: fields.channel_sha256 }
+    evidenceNote.value = '已校验本地证据文件，以下包含当时提取的字段。'
+  } catch {
+    if (inspectRecord.value === row.raw) evidenceNote.value = '本地证据不可用或已清理，仅显示快照字段。'
+  }
 }
 
 function toggleUnrelatedFilter(): void {
@@ -330,15 +359,32 @@ function onPrintMediaChange(event: MediaQueryListEvent): void {
   printing.value = event.matches
 }
 
-// 地址栏带 value 时自动查一次（刷新 / 分享 / 浏览器回退都能复现）
-watch(
-  () => route.query.value,
-  (value) => {
-    const next = typeof value === 'string' ? value.trim() : ''
-    if (!next || next === lastRequested.value) return
-    void runLookup(next)
-  },
-)
+// 快照优先，带 value 的旧分享链接只预填，避免打开链接就请求外部来源。
+watch(() => [route.name, route.query.snapshot, route.query.value] as const, ([name, id, value]) => {
+  if (name !== 'entity-lookup') return
+  if (typeof id === 'string' && id) {
+    if (String(result.value?.history_id) !== id || result.value?.history_id == null) {
+      void runLookup('', id)
+    }
+  } else if (typeof value === 'string' && value.trim()) {
+    requestSequence++
+    stopTimer()
+    result.value = null
+    errorText.value = null
+    loading.value = false
+    keyword.value = value.trim()
+    void router.replace({ name, query: { ...route.query, value: undefined } })
+    message.info('已从链接填入查询词。确认查询范围后再提交。')
+  } else if (result.value?.history_id != null || loading.value) {
+    requestSequence++
+    stopTimer()
+    result.value = null
+    keyword.value = ''
+    loading.value = false
+  } else {
+    errorText.value = null
+  }
+}, { immediate: true })
 
 onMounted(() => {
   void institutions.load()
@@ -350,11 +396,10 @@ onMounted(() => {
     printing.value = printMedia.matches
     printMedia.addEventListener?.('change', onPrintMediaChange)
   }
-  const initial = typeof route.query.value === 'string' ? route.query.value : ''
-  if (initial.trim()) void runLookup(initial)
 })
 
 onBeforeUnmount(() => {
+  requestSequence++
   stopTimer()
   printMedia?.removeEventListener?.('change', onPrintMediaChange)
   printMedia = null
@@ -363,31 +408,37 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="qq-page qq-entity-page">
-    <!-- 只在打印时出现：打印稿的页眉（标题 + 生成时间 + 口径口径说明） -->
+    <!-- 只在打印时出现：打印稿的页眉（标题 + 生成时间 + 口径说明） -->
     <div v-if="result" class="qq-print-head">
-      <h1>资质全查报告 · {{ entityTitle(result) }}</h1>
+      <h1>资质报告 · {{ entityTitle(result) }}</h1>
       <p class="qq-print-head-meta">
         <template v-if="result.query">查询词 {{ result.query }} · </template>
         生成于 {{ formatDateTime(result.generated_at) }} · {{ coverageText(result) }}
       </p>
       <p class="qq-print-head-note">
-        数据来自各政府网站的公开发布内容，非官方接口；以源站为准。标注「非精确匹配」的行请核对主体名。
+        数据来自各政府网站的公开发布内容，非官方接口；以源站为准。标注「主体待核」的行请核对主体名。
       </p>
     </div>
 
     <page-header
       title="一键全查"
-      subtitle="给一个名字，把各监管口径一次查完：域名先解析主办单位，企业名和统一社会信用代码按主体直接查。"
+      subtitle="输入公司全称、域名或统一社会信用代码，查看资质记录、状态依据与来源。"
       class="qq-print-hide"
     >
-      <template #actions>
+      <template v-if="result" #actions>
         <n-button size="small" quaternary :disabled="!result" @click="copySummary">
           <template #icon>
             <app-icon :icon="CopyOutline" :size="14" />
           </template>
           复制摘要
         </n-button>
-        <n-button size="small" secondary :disabled="!result" :loading="exporting" @click="exportMarkdown">
+        <n-button size="small" secondary type="primary" title="包含主体和证号，可断网阅读，不包含原始响应" @click="exportHtml">
+          <template #icon>
+            <app-icon :icon="DownloadOutline" :size="14" />
+          </template>
+          导出离线网页
+        </n-button>
+        <n-button size="small" secondary :disabled="!result" @click="exportMarkdown">
           <template #icon>
             <app-icon :icon="DownloadOutline" :size="14" />
           </template>
@@ -407,6 +458,7 @@ onBeforeUnmount(() => {
       <div class="qq-lookup-row">
         <n-input
           v-model:value="keyword"
+          :disabled="loading"
           size="large"
           placeholder="公司名称 / 域名 / 统一社会信用代码"
           clearable
@@ -417,21 +469,54 @@ onBeforeUnmount(() => {
           <template #icon>
             <app-icon :icon="SearchOutline" :size="16" />
           </template>
-          全查
+          {{ categories.length ? '查询' : '全查' }}
         </n-button>
       </div>
-      <p class="qq-lookup-hint">
+      <div v-if="Object.keys(catalog).length || categories.length" class="qq-scope">
+        <button type="button" class="qq-scope-toggle" aria-controls="query-scope" :aria-expanded="scopeOpen"
+          :disabled="loading" @click="scopeOpen = !scopeOpen">
+          <app-icon :icon="FunnelOutline" :size="14" />
+          <span>查询范围 · {{ scopeLabel }}</span>
+          <span>{{ scopeOpen ? '收起' : '调整' }}</span>
+        </button>
+        <button v-if="categories.length" type="button" class="qq-scope-reset" :disabled="loading" @click="categories = []">恢复全查</button>
+      </div>
+      <div v-show="scopeOpen" id="query-scope" role="group" aria-label="选择资质类别">
+        <button v-for="(label, id) in catalog" :key="id" type="button" :aria-pressed="categories.includes(id)"
+          :disabled="loading" @click="toggleCategory(id)">
+          <span aria-hidden="true">{{ categories.includes(id) ? '✓' : '+' }}</span> {{ label }}
+        </button>
+      </div>
+      <p class="qq-lookup-hint" aria-live="polite">
         <app-icon :icon="SparklesOutline" :size="12" tone="accent" />
-        输入域名会先解析主办单位，再查它的全部资质。
+        <span v-if="preview">
+          {{ keyword.trim() ? targetKindLabel(inputKind) : '按企业名称' }} · 预计查询 {{ preview.planned }} 个任务
+          <template v-if="preview.requires_resolution"> · 需先从 ICP 备案确定主办单位</template>
+        </span>
+        <span v-else>{{ planError ? '查询计划暂不可用，实际覆盖见报告。' : '正在预览查询计划…' }}</span>
+      </p>
+      <details v-if="preview && (preview.tasks?.length || preview.skipped.length)" class="qq-plan-details">
+        <summary>查看机构与来源<span v-if="preview.skipped.length"> · 预计跳过 {{ preview.skipped.length }} 项</span></summary>
+        <div v-for="task in preview.tasks" :key="task.institution + task.channel">
+          {{ task.institution }} · {{ task.channel }} · {{ task.source }}
+        </div>
+        <strong v-if="preview.skipped.length">预计跳过</strong>
+        <div v-for="item in preview.skipped" :key="item.institution + item.channel">
+          {{ item.institution }} · {{ item.channel }} · {{ humanizeSkipReason(item.reason) }}
+        </div>
+      </details>
+      <p v-if="keyword.trim() && !loading && (!result || result.query !== keyword.trim())" class="qq-small qq-muted" style="margin: 0">
+        提交后会向适用来源发送检索词。只想体验流程时，可打开离线示例。
       </p>
       <div class="qq-lookup-samples">
-        <span class="qq-small qq-soft">示例</span>
+        <span class="qq-small qq-soft">填入示例</span>
         <button
           v-for="sample in SAMPLES"
           :key="sample"
           type="button"
           class="qq-sample-chip"
-          @click="runLookup(sample)"
+          :disabled="loading"
+          @click="keyword = sample"
         >
           {{ sample }}
         </button>
@@ -448,7 +533,8 @@ onBeforeUnmount(() => {
             type="button"
             class="qq-sample-chip is-history"
             :title="`${item.keyword} · ${item.result_count} 条 · ${formatRelative(item.created_at)}`"
-            @click="runLookup(item.keyword)"
+            :disabled="loading"
+            @click="openHistory(item)"
           >
             {{ item.keyword }}
           </button>
@@ -463,24 +549,29 @@ onBeforeUnmount(() => {
     <n-alert v-if="errorText" type="error" :show-icon="true" class="qq-print-hide">
       <div class="qq-row" style="justify-content: space-between; gap: 12px">
         <span>{{ errorText }}</span>
-        <n-button size="tiny" @click="submit">重试</n-button>
+        <n-button v-if="route.query.snapshot && !lastRequested" size="tiny" @click="router.push({ name: 'history' })">查看历史</n-button>
+        <n-button v-else size="tiny" @click="submit">重试</n-button>
       </div>
     </n-alert>
 
+    <n-alert v-if="loading && readingSnapshot" type="info">正在读取历史快照…</n-alert>
     <entity-progress
-      v-if="loading"
-      :keyword="keyword"
+      v-else-if="loading"
+      :keyword="lastRequested"
       :elapsed-ms="loadingElapsedMs"
-      :targets="progressTargets"
+      :planned="preview?.planned"
     />
 
     <template v-else-if="result">
-      <entity-card :result="result" />
+      <n-alert v-if="archived" type="info">历史快照 · {{ formatDateTime(result.generated_at) }}。本页显示当时保存的规范化记录，未重新查询。</n-alert>
+      <n-alert v-if="result.history_error" type="warning">{{ result.history_error }}，建议立即导出。</n-alert>
+      <entity-card :result="result" @detail="detailOpen = true" />
+      <entity-snapshot v-if="detailOpen" :result="result" @close="detailOpen = false" @inspect="openInspect" />
 
       <!-- 筛选提示：从概览点「只看这些行」后，页面只保留非精确匹配的记录 -->
       <div v-if="unrelatedOnly" class="qq-filter-banner qq-print-hide">
         <app-icon :icon="FunnelOutline" :size="13" tone="accent" />
-        <span>正在只看「可能不相关」的 {{ overview.unrelatedCount }} 条记录（未隐藏其它记录，只是筛选视图）</span>
+        <span>仅显示 {{ overview.unrelatedCount }} 条主体待核记录，复制、导出和打印保留全部记录。</span>
         <button type="button" @click="unrelatedOnly = false">显示全部记录</button>
       </div>
 
@@ -503,7 +594,7 @@ onBeforeUnmount(() => {
             :group="group"
             :subject="entityTitle(result)"
             :print-all="printing"
-            :only-unrelated="unrelatedOnly"
+            :only-unrelated="unrelatedOnly && !printing"
             @inspect="openInspect"
           />
 
@@ -516,7 +607,7 @@ onBeforeUnmount(() => {
             :collapsible="isZeroResult"
             :open="missingExpanded"
             @update:open="missingOpen = $event"
-            @retry="submit"
+            @retry="retryReport"
           />
 
           <n-card v-if="!hasAnyChannel && !skips.length" size="small">
@@ -528,27 +619,27 @@ onBeforeUnmount(() => {
         </div>
 
         <aside class="qq-entity-aside" aria-label="结果概览">
-          <entity-overview :result="result" :unrelated-only="unrelatedOnly" @toggle-unrelated="toggleUnrelatedFilter" />
+          <entity-overview :result="result" :unrelated-only="unrelatedOnly && !printing" @toggle-unrelated="toggleUnrelatedFilter" />
         </aside>
       </div>
     </template>
 
     <template v-else>
       <n-card size="small" class="qq-entity-blank qq-print-hide">
-        <empty-state description="输入公司名称、域名或统一社会信用代码，一次查完各监管口径">
-          <template #action>
-            <n-button size="small" @click="runLookup(SAMPLES[1])">
-              <template #icon>
-                <app-icon :icon="SearchOutline" :size="14" />
-              </template>
-              先试一次 baidu.com
-            </n-button>
-          </template>
-        </empty-state>
+        <div class="qq-demo-entry">
+          <div>
+            <h2>先看一份示例报告</h2>
+            <p>从一个域名查看资质依据、待核主体和状态冲突。使用虚构数据，无需联网查询。</p>
+          </div>
+          <n-button secondary type="primary" @click="router.push({ name: 'demo', query: { demo: '1' } })">
+            打开离线示例
+            <template #icon><app-icon :icon="ArrowForwardOutline" :size="15" /></template>
+          </n-button>
+        </div>
         <ul class="qq-entity-blank-list">
           <li>
             <b>域名</b>
-            <span>先查网站备案拿到主办单位，再拿主办单位去打别的口径（这样域名和公司是对得上的）。</span>
+            <span>先定位网站备案中的主办单位，再按企业名称查询。</span>
           </li>
           <li>
             <b>企业名称</b>
@@ -556,7 +647,7 @@ onBeforeUnmount(() => {
           </li>
           <li>
             <b>统一社会信用代码</b>
-            <span>18 位，最准；部分只认代码的旁路（如重庆信用中国）只有这种输入才查得到。</span>
+            <span>输入 18 位信用代码，可查仅接受代码的来源。</span>
           </li>
         </ul>
       </n-card>
@@ -565,30 +656,33 @@ onBeforeUnmount(() => {
         <div class="qq-entity-history-head">
           <app-icon :icon="TimeOutline" :size="14" tone="soft" />
           <h3>最近查询</h3>
-          <span class="qq-small qq-soft">点一条直接重跑（来自 GET /api/history?type=entity）</span>
+          <span class="qq-small qq-soft">点击查看当时的快照，旧记录只回填查询词。</span>
         </div>
         <div class="qq-entity-history-list">
           <button
-            v-for="item in historyItems"
+            v-for="item in historyItems.slice(0, 6)"
             :key="String(item.id)"
             type="button"
             class="qq-entity-history-item"
             :title="`${item.keyword} · ${formatRelative(item.created_at)} · ${item.result_count} 条`"
-            @click="runLookup(item.keyword)"
+            @click="openHistory(item)"
           >
             <span class="qq-entity-history-key">{{ item.keyword }}</span>
-            <span class="qq-small qq-soft">{{ item.result_count }} 条 · {{ formatRelative(item.created_at) }}</span>
+            <span class="qq-small qq-soft">{{ hasSnapshot(item) ? '快照' : '仅摘要' }} · {{ item.result_count }} 条 · {{ formatRelative(item.created_at) }}</span>
             <app-icon :icon="ArrowForwardOutline" :size="13" tone="soft" />
           </button>
         </div>
       </n-card>
     </template>
 
-    <evidence-drawer v-model:show="inspectShow" :record="inspectRecord" />
+    <evidence-drawer v-model:show="inspectShow" :record="inspectRecord" :note="evidenceNote" />
   </div>
 </template>
 
 <style scoped>
+.qq-demo-entry { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 10px; flex-wrap: wrap; }
+.qq-demo-entry h2 { font-size: 17px; margin: 0; }
+.qq-demo-entry p { margin: 6px 0 0; color: var(--qq-text-dim); font-size: 13px; }
 .qq-entity-page {
   gap: 18px;
 }
@@ -632,6 +726,28 @@ onBeforeUnmount(() => {
   color: var(--qq-text-soft);
 }
 
+.qq-scope, .qq-scope-toggle { display: flex; align-items: center; gap: 8px; }
+.qq-scope { flex-wrap: wrap; }
+.qq-scope button, #query-scope button {
+  font: inherit; font-size: 13px; background: none; border: 0; padding: 3px 0;
+  cursor: pointer; color: var(--qq-primary); text-align: left;
+}
+.qq-scope-toggle span:first-of-type { color: var(--qq-text); }
+.qq-scope-toggle span:last-child, .qq-scope .qq-scope-reset { font-size: 12px; flex: none; }
+#query-scope {
+  display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  padding: 4px 0 8px;
+}
+#query-scope button {
+  color: var(--qq-text-dim); padding: 8px; border: 1px solid var(--qq-border);
+  border-radius: var(--qq-radius-sm); font-size: 12px;
+}
+#query-scope button span { display: inline-block; width: 14px; color: var(--qq-primary); }
+#query-scope button:hover, #query-scope button[aria-pressed=true] {
+  background: var(--qq-primary-softer); border-color: var(--qq-primary); color: var(--qq-text);
+}
+.qq-plan-details { font-size: 12px; line-height: 1.8; color: var(--qq-text-dim); }
+.qq-plan-details summary { cursor: pointer; color: var(--qq-primary); }
 .qq-lookup-samples {
   display: flex;
   align-items: center;

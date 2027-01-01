@@ -5,13 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        请在贴日志前先脱敏（企业名称、cookie、代理地址）。
+        请用虚构主体或脱敏样例。请勿上传完整报告、原始响应、配置、Cookie、密钥或 portable-data 目录。
         「查不到」和「查失败」是两件事，请先确认返回里的 `error.kind`。
   - type: input
     id: version
     attributes:
       label: 版本
-      description: `qualiquery version` 的输出，或安装包版本号
+      description: '填写 `qualiquery version` 的输出或桌面版、便携版的版本号。'
     validations:
       required: true
   - type: dropdown
@@ -30,6 +30,9 @@ body:
         - 文旅部 · 网络文化经营许可
         - 广电总局 · 节目制作经营许可
         - 一键全查（/api/entity）
+        - 专利 / 软件著作权
+        - 报告导出 / 快照回放
+        - 安装 / 启动 / 更新
         - MCP
         - 其他 / 不确定
     validations:
@@ -38,16 +41,16 @@ body:
     id: repro
     attributes:
       label: 复现步骤
-      description: 输入了什么、点了什么；能贴 curl 最好
+      description: 请说明输入类型、选择范围和操作步骤。涉及查询时附上时间和时区、错误类型、是否使用缓存或本地索引。
       placeholder: |
-        qualiquery serve
-        curl -X POST http://127.0.0.1:8000/api/quick/miit/icp_web -H 'content-type: application/json' -d '{"value":"example.com"}'
+        在「一键全查」输入虚构企业名称，选择算法备案，提交后打开主体档案。
+        首次查询提示结果不完整，重开历史后提示消失。
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: 期望结果 vs 实际结果
+      label: 期望结果与实际结果
     validations:
       required: true
   - type: textarea
