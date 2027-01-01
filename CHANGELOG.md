@@ -2,7 +2,7 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义参考 SemVer。
 
-## [Unreleased] · 0.1.5 开发版
+## [0.1.5] · 2027-01-01
 
 ### 安装和演示
 

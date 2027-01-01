@@ -1,12 +1,16 @@
 # 发行验收记录
 
-**2026-12-31 · 公开版 0.1.4 · 0.1.5 本地预览 · 尚未发布**
+[0.1.5 发行说明](RELEASE-NOTES-0.1.5.md)列出公开产物与升级注意事项。下文保留发布前的本地检查记录。
+
+## 0.1.5 发布复核
+
+[主分支构建 6705d8d](https://github.com/QualiQuery/QualiQuery/actions/runs/53087963892)通过 Python 3.11 和 3.12、前端、能力矩阵及 Docker 持久化检查。发布仓另行重建 NSIS、便携 ZIP 和含前端的 wheel，逐文件核对 99 项 Web 资源。用客户端原公钥验证了 NSIS 更新签名。正式文件以[校验和](../SHA256SUMS.txt)为准。尚未完成干净 Windows 上的安装、升级与卸载测试，未做 Authenticode 签名。
 
 ## 已发布的 0.1.4
 
 [发行说明](RELEASE-NOTES-0.1.4.md)记录了 2026-12-26 发布的 Windows 安装包、PyPI 包和 MCP Registry 条目。DSH 连接器使用 stdio。该版验证过 DSH 热加载，完整重启和其他客户端逐一安装仍需单独验证。
 
-本轮复核本地留存的 `QualiQuery_0.1.4_x64-setup.exe`，SHA256 与[校验和文件](../SHA256SUMS.txt)一致。用该安装包及已有更新签名在临时目录生成了直连和两个镜像的更新清单。签名校验历史见[更新文档](UPDATE.md)。这些结果只适用于该版产物。
+本轮复核本地留存的 `QualiQuery_0.1.4_x64-setup.exe`，SHA256 与[当时的校验和文件](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.4/SHA256SUMS.txt)一致。用该安装包及已有更新签名在临时目录生成了直连和两个镜像的更新清单。签名校验历史见[更新文档](UPDATE.md)。这些结果只适用于该版产物。
 
 ## 开发版 0.1.5 的本地检查
 
@@ -58,7 +62,7 @@ uv run --no-sync python scripts/mcp_smoke.py --sidecar dist/qualiquery-server.ex
 
 如需从源码试打本地 NSIS，先激活已安装项目与 desktop、mcp 依赖的虚拟环境，执行 `pwsh -File scripts/desktop-build.ps1 -UnsignedPreview -SkipPythonInstall -Bundles nsis`，再运行 `python scripts/check_desktop_bundle.py --preview`。预览产物独立写到 `dist/desktop-preview`，不生成更新签名。便携版另需 xlsx 依赖，构建步骤见[脚本说明](../scripts/README.md)。
 
-## 发布候选仍需验收
+## 发布前检查清单（2026-12-31 存档）
 
 - [ ] **版本与制品**。在同一候选提交核对 Python、Web、Tauri 和 Registry 版本。记录 CI 运行链接。用全新环境安装候选 wheel，验证 Skill、MCP 握手与缺依赖时的提示。
 - [ ] **桌面安装**。重新构建 MSI、NSIS 和冻结后端，核对 SHA256、NSIS 更新签名及三个清单的下载地址。按[干净 Windows 验收清单](INSTALL-CHECKLIST.md)替换成候选版文件名和校验和，实测安装、启动、升级、卸载。

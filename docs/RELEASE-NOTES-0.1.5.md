@@ -1,0 +1,22 @@
+# QualiQuery 0.1.5 · 离线报告与快照对照
+
+[下载 Windows 安装包](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [便携 ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64.zip) · [离线演示](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-demo.html) · [SHA256](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS.txt)
+
+**先试一份虚构报告。** 打开演示，选择「只看待复核」，展开生成式 AI 备案。产品名里有「青岚」，登记主体却是另一家公司。报告会保留这条记录，并把它排除在青岚的已核验数量之外。演示可断网使用。
+
+- 查询前选择资质类别，预览将访问的机构与跳过原因。分页未取全、来源失败和未命中分别显示。
+- 查询后可导出单文件网页，断网阅读或打印为 PDF。报告包含主体、证号和来源，分享前请检查内容。
+- 开启历史后可按主体、查询范围和证号比较两次结果。证据不足的项目会单列，旧版摘要无法还原为完整快照。
+
+## 安装与升级
+
+- Windows x64 用户可下载安装器。0.1.4 用户也可在设置中检查更新。更新器使用原公钥验签，安装器没有 Windows Authenticode 发布者签名。尚未完成干净系统的全流程升级、卸载测试。
+- 便携预览版需完整解压后运行 `QualiQuery.exe`。它在本机浏览器打开界面，无自动更新，请勿分享 `portable-data`。
+- Python 3.11+ 用户可执行 `python -m pip install "qualiquery[mcp,xlsx]==0.1.5"`，然后运行 `qualiquery serve`。安装包已包含网页资源。
+- DeepSeek Harness 重新执行 `mcp-install` 后会从 stdio 迁移到本机 HTTP，需要保持主服务运行。先用 `qualiquery mcp-install --client dsh --dry-run` 预览。其他客户端默认仍使用 stdio。
+
+来源可用性取决于地区、浏览器依赖及上游状态。未命中不能证明企业没有资质。[查询范围](https://github.com/QualiQuery/QualiQuery/blob/v0.1.5/docs/CAPABILITY.md)
+
+## English
+
+[Download the offline demo](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-demo.html) and switch to English. Filter the fictional report to review a filing whose product name matches but whose registered owner differs. This release adds category selection, printable offline reports and certificate-level snapshot comparisons. The Python wheel includes the Web UI. The Windows installer has an updater signature and no Authenticode signature.

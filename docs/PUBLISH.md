@@ -1,4 +1,15 @@
-# 发布操作清单（0.1.4）
+# 0.1.5 发布与复验
+
+[发行说明](RELEASE-NOTES-0.1.5.md) · [本地验证](release-readiness.md) · [安装验收](INSTALL-CHECKLIST.md)
+
+1. 在发布仓核对版本，运行 CI。执行 `pnpm --dir apps/web build` 和 `pnpm --dir apps/web demo:build`，用 `python scripts/build_wheel.py` 构建包含界面的 wheel。
+2. 运行 `scripts/desktop-build.ps1 -Bundles nsis` 和 `python scripts/check_desktop_bundle.py`。使用原更新密钥签名，按下文检查三个更新清单。便携包另用 `scripts/build_portable.py` 构建。
+3. 核对安装器、签名、便携 ZIP、wheel 和离线演示的 SHA256。先上传 GitHub 草稿并核对文件，再向 PyPI 发布同一个 wheel，发布 GitHub Release，最后运行 `publish-mcp-registry`。
+4. 从公开入口复验更新清单、PyPI 哈希、演示和注册条目，区分客户端验签与系统发布者签名。
+
+---
+
+# 历史操作清单（0.1.4）
 
 > 状态（2026-12-26）：**v0.1.4 已发布**——PyPI `qualiquery==0.1.4`、GitHub Release `v0.1.4`（安装包 + .sig + 三份 latest 清单 + SHA256SUMS）。
 > 本页保留为下一次发布的操作清单；下面命令里的版本号/资产名请按目标版本替换。

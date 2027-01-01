@@ -4,7 +4,7 @@
 
 Check public filings and licences for a company in mainland China by legal name, domain or Unified Social Credit Code (USCC). Each report shows **who owns a record, what supports its status and which checks failed**.
 
-[Windows x64 · 0.1.4](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.4/QualiQuery_0.1.4_x64-setup.exe) · [19-second video](docs/screenshots/demo-en.mp4) · [Try the offline report](#try-the-offline-report) · [Connect an AI client](#connect-an-ai-client) · [Coverage](docs/CAPABILITY.md)
+[Windows x64 · 0.1.5](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [19-second video](docs/screenshots/demo-en.mp4) · [Try the offline report](#try-the-offline-report) · [Connect an AI client](#connect-an-ai-client) · [Coverage](docs/CAPABILITY.md)
 
 <!-- mcp-name: io.github.QualiQuery/qualiquery -->
 
@@ -16,9 +16,9 @@ Check public filings and licences for a company in mainland China by legal name,
 
 ## Try the offline report
 
-The screenshot shows the **0.1.5 development demo**. Select the review filter and expand the generative AI filing. The product includes “Qinglan” in its name, but the filing lists a different company. The report excludes it from the verified count.
+The screenshot shows the **0.1.5 demo**. Select the review filter and expand the generative AI filing. The product includes “Qinglan” in its name, but the filing lists a different company. The report excludes it from the verified count.
 
-Download `qualiquery-offline-demo` from a [CI run](https://github.com/QualiQuery/QualiQuery/actions/workflows/ci.yml) that includes the demo, unzip it and open `index.html`. Alternatively, build it from the repository root using Node.js 22 and pnpm 9.
+[Download the standalone demo](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-demo.html) and open the file in a browser. Alternatively, build it from the repository root using Node.js 22 and pnpm 9.
 
 ```bash
 pnpm --dir apps/web install --frozen-lockfile
@@ -29,20 +29,20 @@ Open `apps/web/dist-demo/index.html` and select English. Expand the evidence, do
 
 ## Windows desktop
 
-[Download installer](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.4/QualiQuery_0.1.4_x64-setup.exe) · [Release notes and SHA256](docs/RELEASE-NOTES-0.1.4.md) · [All releases](https://github.com/QualiQuery/QualiQuery/releases)
+[Download installer](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [Release notes and SHA256](docs/RELEASE-NOTES-0.1.5.md) · [All releases](https://github.com/QualiQuery/QualiQuery/releases)
 
-The **0.1.4 release** includes its Python runtime. Enter a company's full Chinese name to see results grouped by agency. Use the quick lookup for a single website filing or the console for batch jobs. Query previews and snapshot replay described below require the development build.
+The **0.1.5 release** includes its Python runtime. Enter a company's full Chinese name to see results grouped by agency. Use the quick lookup for a single website filing or the console for batch jobs.
 
 The installer lacks an Authenticode signature, so Windows may show an unknown publisher. Verify the download and SHA256. The `.exe.sig` file is for [in-app updates](docs/UPDATE.md).
 
-**Windows portable preview (0.1.5).** Download `qualiquery-windows-portable-preview` from a manual CI run, verify the checksum, extract the entire inner ZIP and launch `QualiQuery.exe`. It opens a browser on localhost. Type `q` and press Enter in the console to stop it. The unsigned preview includes XLSX support for the broadcasting directory and has no automatic updater. Keep the adjacent `portable-data` directory private.
+**Windows portable preview (0.1.5).** [Download the ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64.zip), verify its checksum, extract the entire archive and launch `QualiQuery.exe`. It opens a browser on localhost. Type `q` and press Enter in the console to stop it. The unsigned preview includes XLSX support for the broadcasting directory and has no automatic updater. Keep the adjacent `portable-data` directory private.
 
 ## Connect an AI client
 
 Use Python 3.11 or later. The example previews the Codex configuration before applying it. Replace `codex` with another name from `--list-clients` as needed.
 
 ```bash
-python -m pip install "qualiquery[mcp]==0.1.4"
+python -m pip install "qualiquery[mcp]==0.1.5"
 qualiquery mcp-install --list-clients
 qualiquery mcp-install --client codex --dry-run
 qualiquery mcp-install --client codex
@@ -57,8 +57,8 @@ Start a new session. Try “Check algorithm and generative AI filings for this c
 | Check multiple inputs against selected channels | `quali_batch` |
 | Discover agencies, supported inputs and source limitations | `quali_institutions`, `quali_sources` |
 
-[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS40IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
-[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.4%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS41IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.5%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
 
 These shortcuts require `uv` and configure MCP only. If MCP is already configured, install the [agent skill](.agents/skills/qualiquery/SKILL.md) separately.
 
@@ -68,14 +68,14 @@ npx skills add QualiQuery/QualiQuery --skill qualiquery -a codex
 
 [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery) · [Client configuration, removal and troubleshooting](docs/MCP.md)
 
-Version 0.1.4 uses stdio. In the 0.1.5 source tree, DeepSeek Harness defaults to `http://127.0.0.1:16182/mcp` and requires the local server to be running. Other clients still default to stdio.
+Starting with 0.1.5, DeepSeek Harness defaults to `http://127.0.0.1:16182/mcp` and requires the local server to be running. Other clients still default to stdio.
 
-## Run the development build
+## Run locally
 
-**Prebuilt wheel.** Download `qualiquery-wheel` from a CI run that includes it. Unzip it and use a Python 3.11+ virtual environment in the extracted directory. This preview includes the Web UI and has not been released on PyPI.
+**Install from PyPI** in a Python 3.11+ virtual environment. The following command includes the Web UI, MCP and XLSX support.
 
 ```bash
-python -m pip install "./qualiquery-0.1.5-py3-none-any.whl[mcp,xlsx]"
+python -m pip install "qualiquery[mcp,xlsx]==0.1.5"
 qualiquery serve
 ```
 
@@ -90,7 +90,7 @@ qualiquery serve
 
 Open [company lookup](http://127.0.0.1:8000/entity) or the [English demo](http://127.0.0.1:8000/demo?lang=en). For Docker, run `docker compose up -d --build`. Compose binds port 8000 to loopback and stores data in the `qualiquery-data` volume. Keep unauthenticated services private.
 
-| Development API | Result |
+| Local API | Result |
 | --- | --- |
 | `GET /api/entity/plan?value=Example&categories=algorithm&categories=genai` | Preview the input type, planned tasks and skipped checks without contacting any source |
 | `POST /api/entity` | Send `{"value":"企业全称","categories":["algorithm","genai"],"format":"md"}` with a real legal name to get JSON and Markdown in one response |

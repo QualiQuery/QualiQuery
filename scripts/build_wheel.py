@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,21 @@ def build(out: Path, *, no_build_isolation: bool = False) -> Path:
         stage = Path(work)
         for name in ("pyproject.toml", "README.md", "LICENSE"):
             shutil.copy2(ROOT / name, stage)
+        # PyPI cannot resolve repository-relative Markdown links or images.
+        readme = stage / "README.md"
+        repo = project["urls"]["Repository"]
+        tag = "v" + project["version"]
+
+        def absolute_link(match: re.Match[str]) -> str:
+            path = match[1]
+            if path.startswith("#"):
+                return f"]({repo}/tree/{tag}{path})"
+            if path.endswith((".png", ".mp4")):
+                return f"]({repo}/raw/{tag}/{path})"
+            return f"]({repo}/blob/{tag}/{path})"
+
+        text = re.sub(r"\]\((?![a-zA-Z]+:)([^)\s]+)\)", absolute_link, readme.read_text(encoding="utf-8"))
+        readme.write_text(text, encoding="utf-8")
         package = stage / "src" / "qualiquery"
         shutil.copytree(ROOT / "src" / "qualiquery", package,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "web_dist"))
