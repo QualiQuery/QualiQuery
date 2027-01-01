@@ -4,7 +4,7 @@
 
 ## 0.1.5 发布复核
 
-[主分支构建 6705d8d](https://github.com/QualiQuery/QualiQuery/actions/runs/53087963892)通过 Python 3.11 和 3.12、前端、能力矩阵及 Docker 持久化检查。发布仓另行重建 NSIS、便携 ZIP 和含前端的 wheel，逐文件核对 99 项 Web 资源。用客户端原公钥验证了 NSIS 更新签名。正式文件以[校验和](../SHA256SUMS.txt)为准。尚未完成干净 Windows 上的安装、升级与卸载测试，未做 Authenticode 签名。
+[主分支构建 6705d8d](https://github.com/QualiQuery/QualiQuery/actions/runs/53087963892)通过 Python 3.11 和 3.12、前端、能力矩阵及 Docker 持久化检查。发布仓另行重建 NSIS、便携 ZIP 和含前端的 wheel，逐文件核对 99 项 Web 资源。用客户端原公钥验证了 NSIS 更新签名。正式文件见[完整校验和](releases/v0.1.5.sha256)与[签名证明](CODE-SIGNING.md)。已验证托管 Windows 环境下的静默安装与卸载，原地升级会遗留旧版 Web 文件，详见[安装测试记录](INSTALL-CHECKLIST.md)。尚无 Authenticode 证书签名。
 
 ## 已发布的 0.1.4
 

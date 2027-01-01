@@ -11,8 +11,8 @@
 | `workbench_smoke.py` | 用 Playwright 和本地模拟数据验证速查、工作台、历史和手机布局。先构建 Web。 |
 | `python -I scripts/serve_smoke.py` | 安装含 Web 的 wheel 及 mcp 依赖后，验证实际 CLI、服务、查询计划和 MCP HTTP 工具。 |
 | `capability_matrix.py [out.md]` | 生成能力矩阵（部门 / 口径 / 渠道 × 自动 / 实时 / 验证码）。`[out.md]` 省略则打印。 |
-| `make-latest-json.py --version 0.1.4 [--notes-file …]` | 生成 Tauri updater 清单：`latest.json` + 各加速镜像专属清单；核对 `SHA256SUMS.txt`。见 `docs/UPDATE.md`。 |
-| `desktop-build.ps1 [-Bundles nsis]` | 打桌面安装包（PyInstaller sidecar → Tauri → NSIS）。默认使用项目更新签名配置。单独加 `-UnsignedPreview` 可在 `dist/desktop-preview` 试打无更新签名的本地包。`-SkipPythonInstall` 只适用于已装项目和依赖的环境。 |
+| `make-latest-json.py --version 0.1.5 [--notes-file …]` | 用客户端公钥验证安装包和签名版本后生成 Tauri updater 清单，包括 `latest.json` + 各加速镜像专属清单；核对 `SHA256SUMS.txt`。见 `docs/UPDATE.md`。 |
+| `desktop-build.ps1 [-Bundles nsis]` | 打桌面安装包（PyInstaller sidecar → Tauri → NSIS）。默认使用项目更新签名配置。[Windows 代码签名](../docs/CODE-SIGNING.md)可另行启用。单独加 `-UnsignedPreview` 可在 `dist/desktop-preview` 试打无更新签名的本地包。`-SkipPythonInstall` 只适用于已装项目和依赖的环境。 |
 | `check_desktop_bundle.py [--preview]` | 核对 NSIS 资源路径及文件内容，检查本地预览时加 `--preview`。不运行安装器。 |
 | `field_coverage.py [out.md]` | 对 22 个「口径 × 渠道」发真实查询，记录 ok / 耗时 / 条数，并按 `/api/schema` 逐列统计解析率。**空列 = 列定义的字段路径写错了**。 |
 | `shot.py <url> <out.png> [--wait 2500] [--full] [--click "text=系统"] [--timeout 45]` | 稳定截图。 |

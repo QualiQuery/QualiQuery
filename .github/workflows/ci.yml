@@ -149,6 +149,49 @@ jobs:
         with:
           path: apps/web/dist-demo
 
+  provenance:
+    name: Attest tested main builds
+    if: github.repository == 'QualiQuery/QualiQuery' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [backend, portable, frontend, docker, docs-consistency]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          pattern: qualiquery-*
+          path: builds
+      - name: Require all three tested packages
+        run: |
+          set -euo pipefail
+          test -s builds/qualiquery-offline-demo/index.html
+          test -s builds/qualiquery-wheel/*.whl
+          cd builds/qualiquery-windows-portable-preview
+          test -s *.zip
+          sha256sum --check --strict SHA256SUMS.txt
+      - name: Record build provenance for the wheel, portable ZIP and offline demo
+        id: sign
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            builds/qualiquery-wheel/*.whl
+            builds/qualiquery-windows-portable-preview/*.zip
+            builds/qualiquery-offline-demo/index.html
+      - name: Verify each build against this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.sign.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          for file in builds/*/*.zip builds/*/*.whl builds/*/index.html; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --bundle "$BUNDLE" \
+              --source-digest "$GITHUB_SHA" --deny-self-hosted-runners \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml"
+          done
+
   pages:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_demo && github.ref == 'refs/heads/main'
     needs: [frontend, backend, docs-consistency]

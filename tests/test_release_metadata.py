@@ -60,3 +60,22 @@ def test_readme_local_links_and_demo_assets():
         for asset in assets:
             path = ROOT / asset
             assert path.is_file() and path.stat().st_size > 0, (name, asset)
+
+
+def test_release_checksum_reference_and_workflow():
+    rows = (ROOT / "docs/releases/v0.1.5.sha256").read_text(encoding="ascii").splitlines()
+    assert len(rows) == 11
+    assert all(re.fullmatch(r"[a-f0-9]{64}  [A-Za-z0-9][A-Za-z0-9_.-]+", row) for row in rows)
+    checksums = {name: digest for digest, name in (row.split() for row in rows)}
+    assert len(checksums) == len(rows)
+    guide = (ROOT / "docs/CODE-SIGNING.md").read_text(encoding="utf-8")
+    for filename in ("QualiQuery_0.1.5_x64-setup.exe", "QualiQuery-0.1.5-portable-windows-x64-r2.zip",
+                     "qualiquery-0.1.5-py3-none-any.whl"):
+        assert checksums[filename] in guide
+    installer = checksums["QualiQuery_0.1.5_x64-setup.exe"]
+    assert installer in (ROOT / "docs/INSTALL-CHECKLIST.md").read_text(encoding="utf-8").lower()
+    assert installer in (ROOT / ".github/workflows/verify-windows.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load((ROOT / ".github/workflows/attest-release.yml").read_text(encoding="utf-8"))
+    signing, = (step for step in workflow["jobs"]["verify"]["steps"] if step.get("id") == "sign")
+    assert signing["with"]["subject-checksums"] == "docs/releases/v0.1.5.sha256"
+    assert signing["with"]["predicate-type"] in guide

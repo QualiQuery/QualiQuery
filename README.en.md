@@ -33,9 +33,9 @@ Open `apps/web/dist-demo/index.html` and select English. Expand the evidence, do
 
 The **0.1.5 release** includes its Python runtime. Enter a company's full Chinese name to see results grouped by agency. Use the quick lookup for a single website filing or the console for batch jobs.
 
-The installer lacks an Authenticode signature, so Windows may show an unknown publisher. Verify the download and SHA256. The `.exe.sig` file is for [in-app updates](docs/UPDATE.md).
+The installer lacks an Authenticode signature, so Windows may show an unknown publisher. [Verify the download with GitHub CLI or SHA256](docs/CODE-SIGNING.md#verify-a-download). The `.exe.sig` file is for [in-app updates](docs/UPDATE.md).
 
-**Windows portable preview (0.1.5 r2).** [Download the ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64-r2.zip), verify its [checksum](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS-portable-r2.txt), extract the entire archive and launch `QualiQuery.exe`. It opens a browser on localhost. Type `q` and press Enter in the console to stop it. The unsigned preview includes XLSX support for the broadcasting directory and has no automatic updater. Keep the adjacent `portable-data` directory private.
+**Windows portable preview (0.1.5 r2).** [Download the ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64-r2.zip), verify its [checksum](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS-portable-r2.txt), extract the entire archive and launch `QualiQuery.exe`. It opens a browser on localhost. Type `q` and press Enter in the console to stop it. The preview has no Authenticode signature. It includes XLSX support for the broadcasting directory and has no automatic updater. Keep the adjacent `portable-data` directory private.
 
 ## Connect an AI client
 

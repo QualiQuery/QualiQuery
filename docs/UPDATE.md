@@ -1,6 +1,6 @@
 # 自动更新（UPDATE）
 
-> 适用版本：**桌面客户端 v0.1.1 起（Windows NSIS 安装包）；当前 0.1.4**。源码 / Docker 部署不走这条通道。
+> 适用版本：**桌面客户端 v0.1.1 起（Windows NSIS 安装包）；已发布 0.1.5**。源码 / Docker 部署不走这条通道。
 > 本文记录机制、配置、更新源的实测结果、发布流程与签名密钥的保管方式。
 
 ## 1. 用户看到什么
@@ -81,13 +81,13 @@ Tauri v2 static manifest 格式：
 
 ```json
 {
-  "version": "0.1.4",
-  "notes": "…与 docs/RELEASE-NOTES-0.1.4.md 相同…",
-  "pub_date": "2026-12-26T14:45:00Z",
+  "version": "0.1.5",
+  "notes": "…与 docs/RELEASE-NOTES-0.1.5.md 相同…",
+  "pub_date": "2027-01-01T04:28:28Z",
   "platforms": {
     "windows-x86_64-nsis": {
-      "signature": "<QualiQuery_0.1.4_x64-setup.exe.sig 的内容>",
-      "url": "https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.4/QualiQuery_0.1.4_x64-setup.exe",
+      "signature": "<QualiQuery_0.1.5_x64-setup.exe.sig 的内容>",
+      "url": "https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe",
       "sha256": "…（附加审计字段，供人工核对）"
     },
     "windows-x86_64": { "…同上…": "…" }
@@ -101,62 +101,30 @@ Tauri v2 static manifest 格式：
 - 自定义更新源只需要产出一份同样格式的 `latest.json`，并把安装包放在其 `url` 可下载的位置。
 - **必须把 `.sig` 与 `latest.json` 上传到**「最新一个 GitHub Release」的 assets 中（`latest/download` 路径才会解析到它）。
 
-### 4.1 生成
+### 4.1 生成和验证
+
+从仓库根目录运行。先按下一节配置更新签名密钥。若已接入 Windows 代码签名，请使用[带证书的构建命令](CODE-SIGNING.md)替换第一行。
 
 ```powershell
-# 构建（需要 TAURI_SIGNING_PRIVATE_KEY；见 §5）
 .\scripts\desktop-build.ps1 -Bundles nsis
-# 生成 dist/update/latest.json、latest-ghproxy-net.json、latest-gh-proxy-com.json
-$py = 'E:\ProgramData\Miniconda3\envs\qualiquery\python.exe'
-& $py scripts\make-latest-json.py --version 0.1.4 --notes-file docs\RELEASE-NOTES-0.1.4.md
+python scripts/check_desktop_bundle.py
+uv run --locked --extra desktop python scripts/make-latest-json.py --version 0.1.5 --notes-file docs/RELEASE-NOTES-0.1.5.md
 ```
 
-- 脚本校验安装包与 `<exe>.sig` 存在；若安装包旁或仓库根有 `SHA256SUMS.txt` 且含该文件名，核对 SHA256，不一致返回 3；
-- `--mirrors 'ghproxy.net=https://ghproxy.net/' 'gh-proxy.com=https://gh-proxy.com/'`（默认这两个）生成镜像专属清单；
-  不传镜像用 `--mirrors`（空列表）只生成 `latest.json`；
-- `--pub-date` 可指定清单时间（默认当前 UTC 时间）；`--out-dir` 默认 `dist/update`（已 gitignore）。
+版本号和说明文件随本次发布替换。脚本通过 `cryptography` 核对客户端公钥标识、安装器签名及可信注释签名，要求注释包含唯一、匹配的版本号。新构建客户端开启 `requireSignedVersion`。原有 0.1.5 安装器的签名已包含版本号，已安装的客户端配置不会随仓库修改而改变。
+
+如果显式提供 `--sha256sums`，校验文件必须存在且包含正确的安装器条目。校验和错误返回 3，缺少安装器、签名无效或镜像参数不合法返回 2。校验未通过时不改写清单。每次发布都应使用新的输出目录，避免误传上一次的文件。
+
+默认在 `dist/update` 输出直连及两个镜像文件。使用 `--mirrors` 不附带参数可只生成直连清单。用 `--pub-date` 指定 UTC 发布时间，`--out-dir` 指定输出目录。
 
 ## 5. 签名密钥
 
-- 本次生成的密钥对（minisign/Ed25519，2026-12-23）：
-  - 私钥：保存在**仓库外**的受限目录（由构建者本机保管，无口令；**不入库、不写进文档或日志、不外传**）；
-  - 公钥：其全文已写入 `apps/desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`（可公开）。
-- 建议给私钥加口令并做离线备份；如果导入了 CI secret，口令放 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
-- 构建签名：给 Tauri CLI 设环境变量 `TAURI_SIGNING_PRIVATE_KEY=<私钥文件路径或内容>`；
-  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 为空（当前密钥未设口令）。
-- **GitHub Actions（`desktop-release`）**：把私钥内容配到仓库 Secrets 名 `TAURI_SIGNING_PRIVATE_KEY`，
-  workflow 在 build 步骤 `env:` 中传入即可；不要把私钥写进 workflow 文件。
-- **只要私钥泄漏或丢失**：泄漏 = 立刻停用此公钥（新版本换公钥，老版本无法自动迁到新密钥，需公告让用户手动装一次）；
-  丢失 = 已装 v0.1.4 的用户再也无法验证新包，只能手动下载安装。请离线备份私钥。
-- 公钥不可变：换 key 后旧客户端不能自动升级到用新 key 签的包。密钥轮换是 breaking change，要慎重。
+客户端信任的公钥见 `apps/desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`。私钥仅由发布者保管，存放在仓库外并离线备份。构建时向 Tauri CLI 提供 `TAURI_SIGNING_PRIVATE_KEY`，如有口令则另设 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。GitHub Actions 使用同名 Secrets。不要把值写进脚本、提交、日志或文档。
 
-## 6. 发布步骤（v0.1.1 首次带更新器，v0.1.4 同流程）
+更换公钥前要规划旧客户端的迁移。私钥丢失或泄漏时暂停自动更新，通过可信渠道发布新公钥与手动安装说明。
 
-1. 在发布仓 `E:\QualiQuery-release`（不是开发仓）提交本次代码，打 tag `v0.1.4`，推 main + tag；
-2. 在开发仓（或干净 checkout）用上面的 env 执行 `scripts\desktop-build.ps1 -Bundles nsis`，产物：
-   `apps/desktop/src-tauri/target/release/bundle/nsis/QualiQuery_0.1.4_x64-setup.exe` 及同名 `.sig`；
-3. 更新 `SHA256SUMS.txt`（安装包 SHA256），执行 `scripts/make-latest-json.py`；
-4. GitHub Release `v0.1.4` 上传：`QualiQuery_0.1.4_x64-setup.exe`、`.exe.sig`、
-   `latest.json`、`latest-ghproxy-net.json`、`latest-gh-proxy-com.json`、`SHA256SUMS.txt`；
-5. 确认 Release 是 `latest`（非 draft / prerelease），再验证 `releases/latest/download/latest.json` 可访问；
-6. **不要覆盖 / 删除旧版本（v0.1.0 / v0.1.1）的资产**，每个版本另发新 Release。
+## 6. 发布与验收
 
-> 注意：`latest.json` 里的 `url` 指向 `releases/download/v0.1.4/...` 固定版本 URL；
-> 后续版本需要在新 Release 里放新的 `latest*.json`（`releases/latest` 会随最新 Release 自动指向它）。
+按[发布清单](PUBLISH.md)核对三份清单，确保每个 URL 指向本次版本、签名与下载内容对应。只发布新版本，保留旧版本所有资产。公开后复查 `releases/latest/download/latest.json` 与最终文件是否一致。
 
-## 7. 已验证 / 未验证
-
-- ✅ 后端 `update` 配置校验（非法 endpoint / mirror / channel 被拒）、`/api/config.editable` 暴露、示例配置可解析；
-- ✅ `make-latest-json.py`：清单格式、镜像前缀、SHA256 不一致拒绝、缺 `.sig` 拒绝（`tests/test_update_config.py`，12 项）；
-- ✅ 全量测试 **437 passed**（2026-12-26 重跑）、`ruff` 全绿、前端 `vue-tsc --noEmit && vite build` 通过；
-- ✅ Rust release 编译通过：桌面壳接入 `tauri-plugin-updater 2.14.1` + `tauri-plugin-process 2.4.0`；
-- ✅ v0.1.4 NSIS 安装包出包：33,041,276 B / 31.51 MiB，SHA256
-  `C5259D628657B4E70B4B09EA01F96040D28434F37BCA78811D7F811C4F9FBFE2`；产出 `.exe.sig` 与三份清单；
-- ✅ `.exe.sig` 用 `tauri.conf.json` 的公钥独立验签通过，trusted comment 验签通过，改动 1 字节即验签失败；
-- ✅ 打包后 sidecar 冒烟：`/api/health` 返回 `version=0.1.4, sources=12`，`/api/config` 的 `update` 分组可读写、非法值被拒；
-- ⚠️ **未验证**：真正从旧版到新版的自动升级（需要下一版）——本机没有干净 Windows VM，也不应对用户机器做未经确认的安装；
-  `tauri-plugin-updater` 的完整 NSIS `/UPDATE` 流程（退出 → 替换 → 自动重启）待下一版发布时实测。
-  已针对该流程做了两处防护：调用 `update.install()` 前应用会退出（`on_before_exit` 钩子先停 sidecar 避免锁文件）；
-  下载阶段的请求超时放宽到 10 分钟（检查清单仍为 15 秒）。
-- ⚠️ 安装包仍未做 Windows Authenticode 代码签名（SmartScreen 提示可能依旧），
-  更新器 minisign 签名只保证「内容来自本项目且未被改动」，不等同于代码签名。
+0.1.5 的[签名核验记录](CODE-SIGNING.md)与[安装验收范围](INSTALL-CHECKLIST.md)分别记录文件核验和运行测试。客户端从界面发起下载、退出、重新启动的完整路径仍需交互验收。

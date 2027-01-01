@@ -1,13 +1,10 @@
-# 安装包验收清单（干净 Windows 虚拟机）
+# Windows 安装验收
 
-> 这份清单要在**一台没装过 Python / Node / Rust 的 Windows 10/11 虚拟机**上执行。
-> 本机只能验证「产物存在 + 打包内 sidecar 行为」，安装/升级/卸载必须另测——这不是形式主义：
-> NSIS 安装器的路径、快捷方式、WebView2 依赖与卸载残留，只有真装一遍才知道。
+0.1.5 正式安装器为 `QualiQuery_0.1.5_x64-setup.exe`，共 33,047,370 字节。[安装前验证文件](CODE-SIGNING.md)。
 
-产物：`QualiQuery_0.1.4_x64-setup.exe`（33,041,276 B / 31.51 MiB；SHA256 `C5259D628657B4E70B4B09EA01F96040D28434F37BCA78811D7F811C4F9FBFE2`）
-
-> 状态（2026-12-23）：本清单**尚未在干净 Windows 虚拟机执行**。下文的 v0.1.4 产物只做过本机
-> 签名校验、清单校验与冻结 sidecar 冒烟；安装、升级、卸载、WebView2、自启、卸载残留全部待勾选。
+- [GitHub 托管 Windows 测试](https://github.com/QualiQuery/QualiQuery/actions/runs/53099721209)通过了全新安装、卸载、先卸载 0.1.4 再安装 0.1.5。检查覆盖注册表、安装路径、Web 入口、冻结服务版本与 MCP 调用。测试机使用临时数据，自动化卸载带清理数据参数。
+- [原地升级测试](https://github.com/QualiQuery/QualiQuery/actions/runs/53099054235)确认正式包从 0.1.4 升级后服务可用，但卸载后仍有旧的 `_up_\web-dist` 静态资源。新构建会按旧安装包的文件清单清理，保留其他文件。请勿递归删除安装目录。
+- 以下手动检查需另用没有开发工具的 Windows 10/11 虚拟机，覆盖交互界面、WebView2、用户数据、快捷方式和 SmartScreen。托管 runner 的静默流程不能验证这些项目。
 
 ---
 
@@ -22,8 +19,8 @@
 
 ```powershell
 # 校验安装包（应与发布页一致）
-Get-FileHash .\QualiQuery_0.1.4_x64-setup.exe -Algorithm SHA256
-# C5259D628657B4E70B4B09EA01F96040D28434F37BCA78811D7F811C4F9FBFE2
+Get-FileHash .\QualiQuery_0.1.5_x64-setup.exe -Algorithm SHA256
+# 3703BB843906AB560C37FC2E9AF24D2370F771221A67DE694E518254D1ACC7D0
 ```
 
 ## 1. 安装
@@ -67,7 +64,7 @@ Get-FileHash .\QualiQuery_0.1.4_x64-setup.exe -Algorithm SHA256
 - [ ] 保留上一版安装，直接运行新版 `setup.exe`
 - [ ] 覆盖安装成功；**数据不丢**：历史记录（查询历史）仍在
 - [ ] 版本号更新（设置/关于或 `/api/health` 的 version）
-- [ ] 设置 →「更新」tab：显示当前版本 v0.1.4；「探测可用更新源」能列出 GitHub 直连与镜像结果
+- [ ] 设置 →「更新」tab：显示当前版本 v0.1.5；「探测可用更新源」能列出 GitHub 直连与镜像结果
 - [ ] 未来版本：在「设置 → 更新」点「检查更新 → 下载更新 → 立即安装并重启」，确认验签与自动重启（v0.1.0 没有更新器，不能从 0.1.0 自动升级）
 
 ## 7. 卸载

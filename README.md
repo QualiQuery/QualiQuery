@@ -33,9 +33,9 @@ pnpm --dir apps/web demo:build
 
 公开版 **0.1.5** 可直接安装，无需另装 Python。打开主体查询，输入企业全称，查看各机构的记录与失败项。只想核对网站备案时，打开「机构速查」，选择工信部的网站备案口径。批量任务在「工作台」查看。
 
-安装包尚无 Windows Authenticode 签名，系统可能提示发布者未知。请核对下载来源与 SHA256。`.exe.sig` 供[应用内更新](docs/UPDATE.md)使用。
+安装包尚无 Windows Authenticode 签名，系统可能提示发布者未知。安装前可用[签名证明和 SHA256 验证下载文件](docs/CODE-SIGNING.md)。`.exe.sig` 供[应用内更新](docs/UPDATE.md)使用。
 
-**0.1.5 便携预览版 r2**。请先[下载 ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64-r2.zip)，核对[便携版校验和](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS-portable-r2.txt)后完整解压，双击 `QualiQuery.exe`。程序在浏览器打开本机页面，输入 `q` 后按回车退出。便携版内置广电 XLSX 解析，未签名，没有自动更新。配置和历史写到同目录的 `portable-data`，请勿连同这个目录一起分发。
+**0.1.5 便携预览版 r2**。请先[下载 ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64-r2.zip)，核对[便携版校验和](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS-portable-r2.txt)后完整解压，双击 `QualiQuery.exe`。程序在浏览器打开本机页面，输入 `q` 后按回车退出。便携版内置广电 XLSX 解析，程序无 Authenticode 签名，没有自动更新。配置和历史写到同目录的 `portable-data`，请勿连同这个目录一起分发。
 
 ## 接入 AI
 
