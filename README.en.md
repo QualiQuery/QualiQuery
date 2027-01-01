@@ -14,7 +14,7 @@ Check public filings and licences for a company in mainland China by legal name,
 
 **Give your AI assistant access to public filings over MCP.** Paste this into a local coding assistant, or [choose another client](docs/MCP.md#clients).
 
-> Follow https://github.com/QualiQuery/QualiQuery/blob/main/docs/MCP.md to install QualiQuery for Codex. Preview the changes first. In a new session, list the algorithm and generative AI filing category IDs without looking up a real company.
+> Follow https://github.com/QualiQuery/QualiQuery/blob/main/docs/MCP.md to install QualiQuery 0.1.6 for Codex. Run the offline diagnostic and preview the changes first. In a new session, call quali_demo and explain why only one record counts as valid. Stop before looking up any real company.
 
 ![Fictional company report. The algorithm filing has evidence of validity. The AI product matches by name but belongs to another company.](docs/screenshots/report-en.png)
 
@@ -43,10 +43,11 @@ The installer lacks an Authenticode signature, so Windows may show an unknown pu
 
 ## Connect an AI client
 
-**For a manual setup**, use a Python 3.11+ virtual environment. The second command previews the configuration and skill paths. The third applies the changes.
+**For a manual setup**, use a Python 3.11+ virtual environment. Run the diagnostic and preview the changes. Only the last command writes the configuration and skill.
 
 ```bash
-python -m pip install "qualiquery[mcp]==0.1.5"
+python -m pip install "qualiquery[mcp]==0.1.6"
+qualiquery mcp-doctor --json
 qualiquery mcp-install --client codex --dry-run
 qualiquery mcp-install --client codex
 ```
@@ -57,10 +58,10 @@ Open a new session and ask “Call `quali_institutions` to list the algorithm an
 
 > Use QualiQuery to check only algorithm and generative AI filings for [full Chinese company name]. List the registered owner, source and observation time. Separate product-name matches with uncertain ownership, incomplete results and failed checks.
 
-**From the development checkout**, [install the source version](docs/MCP.md#development) and run `qualiquery mcp-doctor --json`. Ask the assistant to call `quali_demo()` and explain why just one fictional record counts as valid. Then preview the scope with `quali_plan`. The five-tool public 0.1.5 release predates both tools and the diagnostic command.
+**Try the tools offline.** Ask the assistant to call `quali_demo()` and explain why only one fictional record counts as valid. Then [preview the scope](docs/MCP.md#development) with `quali_plan`.
 
-[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS41IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
-[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.5%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS42IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.6%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
 
 These buttons require `uv` and configure the public MCP server only. See [setup for nine clients, skills, verification and removal](docs/MCP.md) or the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery).
 
@@ -69,7 +70,7 @@ These buttons require `uv` and configure the public MCP server only. See [setup 
 **Install from PyPI** in a Python 3.11+ virtual environment. The following command includes the Web UI, MCP and XLSX support.
 
 ```bash
-python -m pip install "qualiquery[mcp,xlsx]==0.1.5"
+python -m pip install "qualiquery[mcp,xlsx]==0.1.6"
 qualiquery serve
 ```
 

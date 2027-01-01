@@ -2,7 +2,7 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义参考 SemVer。
 
-## 0.1.6 · 候选版
+## [0.1.6] · MCP 快速接入
 
 - AI 客户端可调用 `quali_demo` 离线检查虚构报告，用 `quali_plan` 预览范围、域名解析、来源要求和跳过原因。新增 `quali_audit` 提示模板与 `qualiquery://guide` 证据判读资源。
 - 七个工具同时提供结构化结果和兼容的 JSON 文本。单项查询支持部分来源分页，单项与批量默认精简记录，依赖原始业务字段的调用方请显式传 `include_payload=true`。指定无效来源会返回错误。

@@ -14,7 +14,7 @@
 
 **让 AI 通过 MCP 核对企业资质。** 直接把下面这句话发给能在本机执行命令的助手，或[选择其他客户端](docs/MCP.md#clients)。
 
-> 为 Codex 安装 QualiQuery，先预览配置再接入。重开会话后，请用它列出算法和生成式 AI 备案的类别 ID，暂时不要查真实企业。安装步骤见 https://github.com/QualiQuery/QualiQuery/blob/main/docs/MCP.md
+> 请给 Codex 接入 QualiQuery 0.1.6，先运行离线自检并预览配置。重开会话后用 quali_demo 解释为什么只有一项有效，再用 quali_plan 预览算法和生成式 AI 备案的查询范围。只演示，不查真实企业。安装步骤见 https://github.com/QualiQuery/QualiQuery/blob/main/docs/MCP.md
 
 ![虚构企业报告。五项检查中，算法备案有有效性依据，生成式 AI 备案仅匹配产品名，需复核主体。](docs/screenshots/report-zh.png)
 
@@ -43,10 +43,11 @@ pnpm --dir apps/web demo:build
 
 ## 接入 AI
 
-**自己接入**也只需一个 Python 3.11+ 虚拟环境。第二行预览配置与 Skill 路径，第三行才写入。
+**自己接入**也只需一个 Python 3.11+ 虚拟环境。先运行自检和预览，最后一行才写入客户端配置与 Skill。
 
 ```bash
-python -m pip install "qualiquery[mcp]==0.1.5"
+python -m pip install "qualiquery[mcp]==0.1.6"
+qualiquery mcp-doctor --json
 qualiquery mcp-install --client codex --dry-run
 qualiquery mcp-install --client codex
 ```
@@ -57,19 +58,19 @@ qualiquery mcp-install --client codex
 
 > 用 QualiQuery 只查「[企业全称]」的算法和生成式 AI 备案。逐条列登记主体、来源和观测时间，另列产品同名但主体待核、结果不完整和未取到的口径。
 
-**源码开发版**另有离线试用。按[开发版步骤](docs/MCP.md#development)安装，运行 `qualiquery mcp-doctor --json`。让助手调用 `quali_demo()` 解释为什么虚构报告只有一条计入有效，再用 `quali_plan` 预览查询范围。公开版 0.1.5 提供五个工具，不含这两个新工具和诊断命令。
+**无需联网查询就能试用。** 让助手调用 `quali_demo()` 解释虚构报告中的主体待核和状态冲突，再用 `quali_plan` [预览两个备案口径](docs/MCP.md#development)。
 
-[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS41IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
-[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.5%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS42IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.6%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
 
-按钮需要 `uv`，只配置公开版 MCP。查看[九种客户端配置、Skill、验证和卸载](docs/MCP.md)或[官方 MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery)。
+按钮需要 `uv`，只配置 MCP。查看[九种客户端配置、Skill、验证和卸载](docs/MCP.md)或[官方 MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery)。
 
 ## 本地运行
 
 **从 PyPI 安装**。下列命令会安装网页界面、MCP 和广电 XLSX 解析支持。请使用 Python 3.11 或更高版本的虚拟环境。
 
 ```bash
-python -m pip install "qualiquery[mcp,xlsx]==0.1.5"
+python -m pip install "qualiquery[mcp,xlsx]==0.1.6"
 qualiquery serve
 ```
 
