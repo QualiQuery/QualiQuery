@@ -103,6 +103,11 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # PyInstaller ignores PYTHONIOENCODING. Windows redirects pipes and log
+    # files through the system code page, which may not support Chinese.
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         main()
     except KeyboardInterrupt:

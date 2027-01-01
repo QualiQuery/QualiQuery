@@ -95,7 +95,7 @@ def check_web(exe: Path, version: str, env: dict[str, str], folder: Path) -> Non
             plan = json.loads(fetch("/api/entity/plan?value=%E9%9D%92%E5%B2%9A&categories=algorithm"))
             if plan["planned"] != 1 or len(plan["tasks"]) != 1 or plan["tasks"][0]["institution"] != "网信办":
                 raise RuntimeError(f"Unexpected algorithm filing plan: {plan}")
-            print("Algorithm-only plan OK", plan["tasks"])
+            print("Algorithm-only plan OK")
             dist = exe.parent / "_internal" / "web-dist"
             index = (dist / "index.html").read_bytes()
             if fetch("/") != index or fetch("/demo") != index:
@@ -136,6 +136,9 @@ def build(out: Path, web_dist: Path, demo: Path) -> None:
     if not demo.is_file():
         raise FileNotFoundError("Build the offline demo first")
     name = f"QualiQuery-{version}-portable-windows-x64"
+    # Keep the original 0.1.5 ZIP immutable. Only the portable launcher was revised.
+    if version == "0.1.5":
+        name += "-r2"
     out.mkdir(parents=True, exist_ok=True)
     if any((out / target).exists() for target in (name, name + ".zip", "SHA256SUMS.txt")):
         raise FileExistsError(f"Use a fresh output directory: {out}")

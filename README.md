@@ -4,7 +4,7 @@
 
 用企业全称、域名或统一社会信用代码，核对中国大陆企业的公开备案与许可证。每份报告都说明**记录属于谁、状态依据是什么、哪些来源没查成**。
 
-[下载 Windows x64 · 0.1.5](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [19 秒演示](docs/screenshots/demo-zh.mp4) · [体验离线报告](#体验离线报告) · [接入 AI](#接入-ai) · [查询范围](docs/CAPABILITY.md)
+[在线体验虚构报告](https://qualiquery.github.io/QualiQuery/) · [下载 Windows x64 · 0.1.5](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [19 秒演示](docs/screenshots/demo-zh.mp4) · [体验离线报告](#体验离线报告) · [接入 AI](#接入-ai) · [查询范围](docs/CAPABILITY.md)
 
 <!-- mcp-name: io.github.QualiQuery/qualiquery -->
 
@@ -35,7 +35,7 @@ pnpm --dir apps/web demo:build
 
 安装包尚无 Windows Authenticode 签名，系统可能提示发布者未知。请核对下载来源与 SHA256。`.exe.sig` 供[应用内更新](docs/UPDATE.md)使用。
 
-**0.1.5 便携预览版**。请先[下载 ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64.zip)，核对校验和后完整解压，双击 `QualiQuery.exe`。程序在浏览器打开本机页面，输入 `q` 后按回车退出。便携版内置广电 XLSX 解析，未签名，没有自动更新。配置和历史写到同目录的 `portable-data`，请勿连同这个目录一起分发。
+**0.1.5 便携预览版 r2**。请先[下载 ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64-r2.zip)，核对[便携版校验和](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS-portable-r2.txt)后完整解压，双击 `QualiQuery.exe`。程序在浏览器打开本机页面，输入 `q` 后按回车退出。便携版内置广电 XLSX 解析，未签名，没有自动更新。配置和历史写到同目录的 `portable-data`，请勿连同这个目录一起分发。
 
 ## 接入 AI
 

@@ -1,6 +1,8 @@
 # QualiQuery 0.1.5 · 离线报告与快照对照
 
-[下载 Windows 安装包](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [便携 ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64.zip) · [离线演示](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-demo.html) · [SHA256](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS.txt)
+[下载 Windows 安装包](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [便携 ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64-r2.zip) · [离线演示](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-demo.html) · [SHA256](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS.txt)
+
+**便携版请选 r2。** 旧版 ZIP 在部分 Windows 系统将启动日志重定向到文件时可能因字符编码而退出。r2 修复了此问题。[核对 r2 校验和](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS-portable-r2.txt)。安装器与 Python 包无需更换。
 
 **先试一份虚构报告。** 打开演示，选择「只看待复核」，展开生成式 AI 备案。产品名里有「青岚」，登记主体却是另一家公司。报告会保留这条记录，并把它排除在青岚的已核验数量之外。演示可断网使用。
 
@@ -19,4 +21,4 @@
 
 ## English
 
-[Download the offline demo](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-demo.html) and switch to English. Filter the fictional report to review a filing whose product name matches but whose registered owner differs. This release adds category selection, printable offline reports and certificate-level snapshot comparisons. The Python wheel includes the Web UI. The Windows installer has an updater signature and no Authenticode signature.
+[Download the offline demo](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-demo.html) and switch to English. Filter the fictional report to review a filing whose product name matches but whose registered owner differs. This release adds category selection, printable offline reports and certificate-level snapshot comparisons. Use the [r2 portable ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64-r2.zip) for redirected output on Windows. The Python wheel includes the Web UI. The Windows installer has an updater signature and no Authenticode signature.

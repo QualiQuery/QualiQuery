@@ -30,7 +30,7 @@ pnpm --dir apps/web demo:build
 
 演示只说明报告如何阅读和导出。它不访问政府网站，不能用来证明接口可用、查询速度或某家企业持证。
 
-### 可选的公开演示
+### [公开演示](https://qualiquery.github.io/QualiQuery/)
 
 先确认仓库的 GitHub Pages 可以用于这个演示。部署会替换该仓库现有的 Pages 站点。将 Pages 的发布来源设为 GitHub Actions 后，在主分支手动运行 `ci` 并勾选 `publish_demo`。普通推送、拉取请求和未勾选的手动运行都不会部署。
 

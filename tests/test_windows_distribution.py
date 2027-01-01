@@ -90,3 +90,15 @@ def test_portable_index_cli_writes_nrta_rows_offline(tmp_path, monkeypatch):
     with closing(sqlite3.connect(database)) as conn:
         rows = conn.execute("SELECT batch FROM index_entries WHERE source_id = 'nrta_radio_tv'").fetchall()
     assert rows == [("nrta:2025-12-31",)] * 5
+
+
+def test_portable_help_with_redirected_windows_output(tmp_path):
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "portable_server.py"), "--help"],
+        env=dict(os.environ, PYTHONIOENCODING="cp1252:strict", QUALIQUERY_HOME=str(tmp_path)),
+        stdout=subprocess.PIPE,
+        cwd=tmp_path,
+        check=True,
+        timeout=30,
+    )
+    assert "便携版" in result.stdout.decode("utf-8")

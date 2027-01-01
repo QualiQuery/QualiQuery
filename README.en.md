@@ -4,7 +4,7 @@
 
 Check public filings and licences for a company in mainland China by legal name, domain or Unified Social Credit Code (USCC). Each report shows **who owns a record, what supports its status and which checks failed**.
 
-[Windows x64 · 0.1.5](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [19-second video](docs/screenshots/demo-en.mp4) · [Try the offline report](#try-the-offline-report) · [Connect an AI client](#connect-an-ai-client) · [Coverage](docs/CAPABILITY.md)
+[Try the live demo](https://qualiquery.github.io/QualiQuery/?lang=en) · [Windows x64 · 0.1.5](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [19-second video](docs/screenshots/demo-en.mp4) · [Try the offline report](#try-the-offline-report) · [Connect an AI client](#connect-an-ai-client) · [Coverage](docs/CAPABILITY.md)
 
 <!-- mcp-name: io.github.QualiQuery/qualiquery -->
 
@@ -35,7 +35,7 @@ The **0.1.5 release** includes its Python runtime. Enter a company's full Chines
 
 The installer lacks an Authenticode signature, so Windows may show an unknown publisher. Verify the download and SHA256. The `.exe.sig` file is for [in-app updates](docs/UPDATE.md).
 
-**Windows portable preview (0.1.5).** [Download the ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64.zip), verify its checksum, extract the entire archive and launch `QualiQuery.exe`. It opens a browser on localhost. Type `q` and press Enter in the console to stop it. The unsigned preview includes XLSX support for the broadcasting directory and has no automatic updater. Keep the adjacent `portable-data` directory private.
+**Windows portable preview (0.1.5 r2).** [Download the ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64-r2.zip), verify its [checksum](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS-portable-r2.txt), extract the entire archive and launch `QualiQuery.exe`. It opens a browser on localhost. Type `q` and press Enter in the console to stop it. The unsigned preview includes XLSX support for the broadcasting directory and has no automatic updater. Keep the adjacent `portable-data` directory private.
 
 ## Connect an AI client
 
