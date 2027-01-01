@@ -4,7 +4,7 @@
 
 Check public filings and licences for a company in mainland China by legal name, domain or Unified Social Credit Code (USCC). Each report shows **who owns a record, what supports its status and which checks failed**.
 
-[Try the live demo](https://qualiquery.github.io/QualiQuery/?lang=en) · [Windows x64 · 0.1.5](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [19-second video](docs/screenshots/demo-en.mp4) · [Try the offline report](#try-the-offline-report) · [Connect an AI client](#connect-an-ai-client) · [Coverage](docs/CAPABILITY.md)
+[Try the live demo](https://qualiquery.github.io/QualiQuery/?lang=en) · [Windows x64 · 0.1.6](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/QualiQuery_0.1.6_x64-setup.exe) · [19-second video](docs/screenshots/demo-en.mp4) · [Try the offline report](#try-the-offline-report) · [Connect an AI client](#connect-an-ai-client) · [Coverage](docs/CAPABILITY.md)
 
 <!-- mcp-name: io.github.QualiQuery/qualiquery -->
 
@@ -14,15 +14,26 @@ Check public filings and licences for a company in mainland China by legal name,
 
 **Give your AI assistant access to public filings over MCP.** Paste this into a local coding assistant, or [choose another client](docs/MCP.md#clients).
 
-> Follow https://github.com/QualiQuery/QualiQuery/blob/main/docs/MCP.md to install QualiQuery 0.1.6 for Codex. Run the offline diagnostic and preview the changes first. In a new session, call quali_demo and explain why only one record counts as valid. Stop before looking up any real company.
+> Follow https://github.com/QualiQuery/QualiQuery/blob/v0.1.6/docs/MCP.md to install QualiQuery 0.1.6 for Codex. Run the offline diagnostic and preview the changes first. In a new session, call quali_demo and explain why only one record counts as valid. Use quali_plan to preview algorithm and generative AI filings for example.com. Stop before looking up any real company.
+
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS42IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.6%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
+
+These buttons require `uv` and start the server locally without installing the Skill. See [setup for nine clients, skills, verification and removal](docs/MCP.md) or the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery).
+
+With [uv](https://docs.astral.sh/uv/), run this check without changing your client settings. The first run downloads dependencies. The diagnostic uses fictional data.
+
+```bash
+uvx --from "qualiquery[mcp]==0.1.6" qualiquery mcp-doctor --json
+```
 
 ![Fictional company report. The algorithm filing has evidence of validity. The AI product matches by name but belongs to another company.](docs/screenshots/report-en.png)
 
 ## Try the offline report
 
-The screenshot shows the **0.1.5 demo**. Select the review filter and expand the generative AI filing. The product includes “Qinglan” in its name, but the filing lists a different company. The report excludes it from the verified count.
+Select the review filter and expand the generative AI filing. The product includes “Qinglan” in its name, but the filing lists a different company. The report excludes it from the verified count.
 
-[Download the standalone demo](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-demo.html) and open the file in a browser. Alternatively, build it from the repository root using Node.js 22 and pnpm 9.
+[Download the standalone demo](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/QualiQuery-demo.html) and open the file in a browser. Alternatively, build it from the repository root using Node.js 22 and pnpm 9.
 
 ```bash
 pnpm --dir apps/web install --frozen-lockfile
@@ -33,13 +44,13 @@ Open `apps/web/dist-demo/index.html` and select English. Expand the evidence, do
 
 ## Windows desktop
 
-[Download installer](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [Release notes and SHA256](docs/RELEASE-NOTES-0.1.5.md) · [All releases](https://github.com/QualiQuery/QualiQuery/releases)
+[Download installer](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/QualiQuery_0.1.6_x64-setup.exe) · [Release notes and SHA256](docs/RELEASE-NOTES-0.1.6.md) · [All releases](https://github.com/QualiQuery/QualiQuery/releases)
 
-The **0.1.5 release** includes its Python runtime. Enter a company's full Chinese name to see results grouped by agency. Use the quick lookup for a single website filing or the console for batch jobs.
+The **0.1.6 release** includes its Python runtime. Enter a company's full Chinese name to see results grouped by agency. Use the quick lookup for a single website filing or the console for batch jobs.
 
 The installer lacks an Authenticode signature, so Windows may show an unknown publisher. [Verify the download with GitHub CLI or SHA256](docs/CODE-SIGNING.md#verify-a-download). The `.exe.sig` file is for [in-app updates](docs/UPDATE.md).
 
-**Windows portable preview (0.1.5 r2).** [Download the ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64-r2.zip), verify its [checksum](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS-portable-r2.txt), extract the entire archive and launch `QualiQuery.exe`. It opens a browser on localhost. Type `q` and press Enter in the console to stop it. The preview has no Authenticode signature. It includes XLSX support for the broadcasting directory and has no automatic updater. Keep the adjacent `portable-data` directory private.
+**Windows portable preview (0.1.6).** [Download the ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/QualiQuery-0.1.6-portable-windows-x64.zip), verify its [checksum](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/SHA256SUMS-portable.txt), extract the entire archive and launch `QualiQuery.exe`. It opens a browser on localhost. Type `q` and press Enter in the console to stop it. The preview has no Authenticode signature. It includes XLSX support for the broadcasting directory and has no automatic updater. Keep the adjacent `portable-data` directory private.
 
 ## Connect an AI client
 
@@ -59,11 +70,6 @@ Open a new session and ask “Call `quali_institutions` to list the algorithm an
 > Use QualiQuery to check only algorithm and generative AI filings for [full Chinese company name]. List the registered owner, source and observation time. Separate product-name matches with uncertain ownership, incomplete results and failed checks.
 
 **Try the tools offline.** Ask the assistant to call `quali_demo()` and explain why only one fictional record counts as valid. Then [preview the scope](docs/MCP.md#development) with `quali_plan`.
-
-[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS42IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
-[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.6%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
-
-These buttons require `uv` and configure the public MCP server only. See [setup for nine clients, skills, verification and removal](docs/MCP.md) or the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery).
 
 ## Run locally
 

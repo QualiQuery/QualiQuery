@@ -14,7 +14,13 @@
 <a id="stable"></a>
 ## 安装 0.1.6
 
-在独立的 Python 3.11+ 环境中执行。先安装、列出客户端并运行离线自检，再预览配置和 Skill 路径。最后一行应用变更。
+只想试用时，装有 uv 的电脑可以直接运行下面的命令。首次启动会下载依赖。这一步不会修改客户端配置。
+
+```bash
+uvx --from "qualiquery[mcp]==0.1.6" qualiquery mcp-doctor --json
+```
+
+要长期接入并安装 Skill，请在独立的 Python 3.11+ 环境中执行。先安装、列出客户端并运行离线自检，再预览配置和 Skill 路径。最后一行应用变更。
 
 ```bash
 python -m pip install "qualiquery[mcp]==0.1.6"

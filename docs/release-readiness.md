@@ -1,6 +1,13 @@
 # 发行验收记录
 
-[0.1.5 发行说明](RELEASE-NOTES-0.1.5.md)列出公开产物与升级注意事项。下文保留发布前的本地检查记录。
+## 0.1.6 发布复核
+
+[发行说明](RELEASE-NOTES-0.1.6.md) · [13 个附件](releases/v0.1.6.sha256) · [验签](CODE-SIGNING.md) · [安装记录](INSTALL-CHECKLIST.md)
+
+- 标签指向 `c746643f477f1e0bc51fba752a04f5fc6ea47dba`。[CI](https://github.com/QualiQuery/QualiQuery/actions/runs/53109947598) 和 [Windows 构建](https://github.com/QualiQuery/QualiQuery/actions/runs/53110009773) 均通过。发布前本地 Python 3.11、3.12 分别通过 610 项，3.11 覆盖率 80.14%。
+- 从 PyPI 下载的 wheel 与 CI 产物哈希相同，用 uvx 和缓存依赖离线启动后，自检返回 7 个工具、9 个部门、16 个类别、12 个来源。[MCP Registry 发布](https://github.com/QualiQuery/QualiQuery/actions/runs/53111416254)使用固定版本的 uvx 启动命令。
+- 隔离目录中用 Codex CLI 验证配置预览、安装、重复安装、工具调用与卸载。离线演示和计划不检验真实上游可用性。Cursor 和 VS Code 的按钮参数可用自动测试解码核对，实际客户端安装需另测。
+- 桌面安装器的更新签名和三份清单已核对。Windows 暂无 Authenticode 发布者签名。
 
 ## 0.1.5 发布复核
 

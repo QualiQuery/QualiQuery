@@ -4,7 +4,7 @@
 
 用企业全称、域名或统一社会信用代码，核对中国大陆企业的公开备案与许可证。每份报告都说明**记录属于谁、状态依据是什么、哪些来源没查成**。
 
-[在线体验虚构报告](https://qualiquery.github.io/QualiQuery/) · [下载 Windows x64 · 0.1.5](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [19 秒演示](docs/screenshots/demo-zh.mp4) · [体验离线报告](#体验离线报告) · [接入 AI](#接入-ai) · [查询范围](docs/CAPABILITY.md)
+[在线体验虚构报告](https://qualiquery.github.io/QualiQuery/) · [下载 Windows x64 · 0.1.6](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/QualiQuery_0.1.6_x64-setup.exe) · [19 秒演示](docs/screenshots/demo-zh.mp4) · [体验离线报告](#体验离线报告) · [接入 AI](#接入-ai) · [查询范围](docs/CAPABILITY.md)
 
 <!-- mcp-name: io.github.QualiQuery/qualiquery -->
 
@@ -14,15 +14,26 @@
 
 **让 AI 通过 MCP 核对企业资质。** 直接把下面这句话发给能在本机执行命令的助手，或[选择其他客户端](docs/MCP.md#clients)。
 
-> 请给 Codex 接入 QualiQuery 0.1.6，先运行离线自检并预览配置。重开会话后用 quali_demo 解释为什么只有一项有效，再用 quali_plan 预览算法和生成式 AI 备案的查询范围。只演示，不查真实企业。安装步骤见 https://github.com/QualiQuery/QualiQuery/blob/main/docs/MCP.md
+> 请给 Codex 接入 QualiQuery 0.1.6，先运行离线自检并预览配置。重开会话后用 quali_demo 解释为什么只有一项有效，再用 quali_plan 预览算法和生成式 AI 备案的查询范围。只演示，不查真实企业。安装步骤见 https://github.com/QualiQuery/QualiQuery/blob/v0.1.6/docs/MCP.md
+
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS42IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.6%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
+
+按钮需要 `uv`，会配置本机 MCP 服务，不安装 Skill。查看[九种客户端配置、Skill、验证和卸载](docs/MCP.md)或[官方 MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery)。
+
+已安装 [uv](https://docs.astral.sh/uv/)？复制这一行即可自检，无需修改客户端配置。首次运行需要下载依赖，之后的检查只用虚构数据。
+
+```bash
+uvx --from "qualiquery[mcp]==0.1.6" qualiquery mcp-doctor --json
+```
 
 ![虚构企业报告。五项检查中，算法备案有有效性依据，生成式 AI 备案仅匹配产品名，需复核主体。](docs/screenshots/report-zh.png)
 
 ## 体验离线报告
 
-上图是 **0.1.5** 的交互示例。试试「只看待复核」，展开生成式 AI 备案。产品名里有「青岚」，登记主体却是另一家公司，因此这条记录不会计入青岚的已核验数量。
+试试「只看待复核」，展开生成式 AI 备案。产品名里有「青岚」，登记主体却是另一家公司，因此这条记录不会计入青岚的已核验数量。
 
-[下载单文件演示](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-demo.html)，双击打开。也可在仓库根目录用 Node.js 22 和 pnpm 9 构建。
+[下载单文件演示](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/QualiQuery-demo.html)，双击打开。也可在仓库根目录用 Node.js 22 和 pnpm 9 构建。
 
 ```bash
 pnpm --dir apps/web install --frozen-lockfile
@@ -33,13 +44,13 @@ pnpm --dir apps/web demo:build
 
 ## Windows 桌面版
 
-[下载安装包](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe) · [发行说明与 SHA256](docs/RELEASE-NOTES-0.1.5.md) · [所有版本](https://github.com/QualiQuery/QualiQuery/releases)
+[下载安装包](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/QualiQuery_0.1.6_x64-setup.exe) · [发行说明与 SHA256](docs/RELEASE-NOTES-0.1.6.md) · [所有版本](https://github.com/QualiQuery/QualiQuery/releases)
 
-公开版 **0.1.5** 可直接安装，无需另装 Python。打开主体查询，输入企业全称，查看各机构的记录与失败项。只想核对网站备案时，打开「机构速查」，选择工信部的网站备案口径。批量任务在「工作台」查看。
+公开版 **0.1.6** 可直接安装，无需另装 Python。打开主体查询，输入企业全称，查看各机构的记录与失败项。只想核对网站备案时，打开「机构速查」，选择工信部的网站备案口径。批量任务在「工作台」查看。
 
 安装包尚无 Windows Authenticode 签名，系统可能提示发布者未知。安装前可用[签名证明和 SHA256 验证下载文件](docs/CODE-SIGNING.md)。`.exe.sig` 供[应用内更新](docs/UPDATE.md)使用。
 
-**0.1.5 便携预览版 r2**。请先[下载 ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery-0.1.5-portable-windows-x64-r2.zip)，核对[便携版校验和](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/SHA256SUMS-portable-r2.txt)后完整解压，双击 `QualiQuery.exe`。程序在浏览器打开本机页面，输入 `q` 后按回车退出。便携版内置广电 XLSX 解析，程序无 Authenticode 签名，没有自动更新。配置和历史写到同目录的 `portable-data`，请勿连同这个目录一起分发。
+**0.1.6 便携预览版**。请先[下载 ZIP](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/QualiQuery-0.1.6-portable-windows-x64.zip)，核对[便携版校验和](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/SHA256SUMS-portable.txt)后完整解压，双击 `QualiQuery.exe`。程序在浏览器打开本机页面，输入 `q` 后按回车退出。便携版内置广电 XLSX 解析，程序无 Authenticode 签名，没有自动更新。配置和历史写到同目录的 `portable-data`，请勿连同这个目录一起分发。
 
 ## 接入 AI
 
@@ -59,11 +70,6 @@ qualiquery mcp-install --client codex
 > 用 QualiQuery 只查「[企业全称]」的算法和生成式 AI 备案。逐条列登记主体、来源和观测时间，另列产品同名但主体待核、结果不完整和未取到的口径。
 
 **无需联网查询就能试用。** 让助手调用 `quali_demo()` 解释虚构报告中的主体待核和状态冲突，再用 `quali_plan` [预览两个备案口径](docs/MCP.md#development)。
-
-[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS42IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
-[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.6%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
-
-按钮需要 `uv`，只配置 MCP。查看[九种客户端配置、Skill、验证和卸载](docs/MCP.md)或[官方 MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery)。
 
 ## 本地运行
 

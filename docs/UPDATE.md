@@ -1,6 +1,6 @@
 # 自动更新（UPDATE）
 
-> 适用版本：**桌面客户端 v0.1.1 起（Windows NSIS 安装包）；已发布 0.1.5**。源码 / Docker 部署不走这条通道。
+> 适用版本：**桌面客户端 v0.1.1 起（Windows NSIS 安装包）；已发布 0.1.6**。源码 / Docker 部署不走这条通道。
 > 本文记录机制、配置、更新源的实测结果、发布流程与签名密钥的保管方式。
 
 ## 1. 用户看到什么
@@ -77,17 +77,17 @@ update:
 
 ## 4. 更新清单（latest.json）
 
-Tauri v2 static manifest 格式：
+0.1.6 的 Tauri v2 更新清单使用以下格式。该次构建的 `notes` 为空，完整变更见[发行说明](RELEASE-NOTES-0.1.6.md)。
 
 ```json
 {
-  "version": "0.1.5",
-  "notes": "…与 docs/RELEASE-NOTES-0.1.5.md 相同…",
-  "pub_date": "2027-01-01T04:28:28Z",
+  "version": "0.1.6",
+  "notes": "",
+  "pub_date": "2027-01-01T08:05:50Z",
   "platforms": {
     "windows-x86_64-nsis": {
-      "signature": "<QualiQuery_0.1.5_x64-setup.exe.sig 的内容>",
-      "url": "https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.5/QualiQuery_0.1.5_x64-setup.exe",
+      "signature": "<QualiQuery_0.1.6_x64-setup.exe.sig 的内容>",
+      "url": "https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.6/QualiQuery_0.1.6_x64-setup.exe",
       "sha256": "…（附加审计字段，供人工核对）"
     },
     "windows-x86_64": { "…同上…": "…" }
@@ -108,7 +108,7 @@ Tauri v2 static manifest 格式：
 ```powershell
 .\scripts\desktop-build.ps1 -Bundles nsis
 python scripts/check_desktop_bundle.py
-uv run --locked --extra desktop python scripts/make-latest-json.py --version 0.1.5 --notes-file docs/RELEASE-NOTES-0.1.5.md
+uv run --locked --extra desktop python scripts/make-latest-json.py --version 0.1.6 --notes-file docs/RELEASE-NOTES-0.1.6.md
 ```
 
 版本号和说明文件随本次发布替换。脚本通过 `cryptography` 核对客户端公钥标识、安装器签名及可信注释签名，要求注释包含唯一、匹配的版本号。新构建客户端开启 `requireSignedVersion`。原有 0.1.5 安装器的签名已包含版本号，已安装的客户端配置不会随仓库修改而改变。
@@ -127,4 +127,4 @@ uv run --locked --extra desktop python scripts/make-latest-json.py --version 0.1
 
 按[发布清单](PUBLISH.md)核对三份清单，确保每个 URL 指向本次版本、签名与下载内容对应。只发布新版本，保留旧版本所有资产。公开后复查 `releases/latest/download/latest.json` 与最终文件是否一致。
 
-0.1.5 的[签名核验记录](CODE-SIGNING.md)与[安装验收范围](INSTALL-CHECKLIST.md)分别记录文件核验和运行测试。客户端从界面发起下载、退出、重新启动的完整路径仍需交互验收。
+0.1.6 的[签名核验记录](CODE-SIGNING.md)与[安装验收范围](INSTALL-CHECKLIST.md)分别记录文件核验和运行测试。客户端从界面发起下载、退出、重新启动的完整路径仍需交互验收。

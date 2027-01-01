@@ -1,6 +1,14 @@
 # Windows 安装验收
 
-0.1.5 正式安装器为 `QualiQuery_0.1.5_x64-setup.exe`，共 33,047,370 字节。[安装前验证文件](CODE-SIGNING.md)。
+## 0.1.6
+
+本版安装器为 `QualiQuery_0.1.6_x64-setup.exe`，共 31,688,545 字节。[托管 Windows 测试](https://github.com/QualiQuery/QualiQuery/actions/runs/53110009773)覆盖 NSIS 全新安装、从 0.1.4 原地升级、旧网页资源清理、已安装 MCP 和卸载。MSI 仅核对了文件哈希与构建来源。交互界面、SmartScreen 和实际重启仍需在独立系统确认。
+
+## 0.1.5 历史记录
+
+0.1.5 正式安装器为 `QualiQuery_0.1.5_x64-setup.exe`，共 33,047,370 字节。
+
+原安装器 SHA256 为 `3703bb843906ab560c37fc2e9af24d2370f771221a67de694e518254d1acc7d0`。[安装前验证文件](CODE-SIGNING.md)。
 
 - [GitHub 托管 Windows 测试](https://github.com/QualiQuery/QualiQuery/actions/runs/53099721209)通过了全新安装、卸载、先卸载 0.1.4 再安装 0.1.5。检查覆盖注册表、安装路径、Web 入口、冻结服务版本与 MCP 调用。测试机使用临时数据，自动化卸载带清理数据参数。
 - [原地升级测试](https://github.com/QualiQuery/QualiQuery/actions/runs/53099054235)确认正式包从 0.1.4 升级后服务可用，但卸载后仍有旧的 `_up_\web-dist` 静态资源。新构建会按旧安装包的文件清单清理，保留其他文件。请勿递归删除安装目录。
@@ -19,8 +27,8 @@
 
 ```powershell
 # 校验安装包（应与发布页一致）
-Get-FileHash .\QualiQuery_0.1.5_x64-setup.exe -Algorithm SHA256
-# 3703BB843906AB560C37FC2E9AF24D2370F771221A67DE694E518254D1ACC7D0
+Get-FileHash .\QualiQuery_0.1.6_x64-setup.exe -Algorithm SHA256
+# 5ECBBCE3DB13CC937BFE34E4CB98F2CE5742ED0908D7DCB17F50E503AD25ABAB
 ```
 
 ## 1. 安装
@@ -64,7 +72,7 @@ Get-FileHash .\QualiQuery_0.1.5_x64-setup.exe -Algorithm SHA256
 - [ ] 保留上一版安装，直接运行新版 `setup.exe`
 - [ ] 覆盖安装成功；**数据不丢**：历史记录（查询历史）仍在
 - [ ] 版本号更新（设置/关于或 `/api/health` 的 version）
-- [ ] 设置 →「更新」tab：显示当前版本 v0.1.5；「探测可用更新源」能列出 GitHub 直连与镜像结果
+- [ ] 设置 →「更新」tab：显示当前版本 v0.1.6；「探测可用更新源」能列出 GitHub 直连与镜像结果
 - [ ] 未来版本：在「设置 → 更新」点「检查更新 → 下载更新 → 立即安装并重启」，确认验签与自动重启（v0.1.0 没有更新器，不能从 0.1.0 自动升级）
 
 ## 7. 卸载

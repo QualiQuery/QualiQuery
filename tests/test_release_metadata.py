@@ -1,10 +1,11 @@
 """Keep every artifact in a candidate on the same version."""
 
+import base64
 import json
 import re
 import tomllib
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import yaml
 
@@ -79,3 +80,57 @@ def test_release_checksum_reference_and_workflow():
     signing, = (step for step in workflow["jobs"]["verify"]["steps"] if step.get("id") == "sign")
     assert signing["with"]["subject-checksums"] == "docs/releases/v0.1.5.sha256"
     assert signing["with"]["predicate-type"] in guide
+
+
+def test_published_016_files_and_download_links():
+    version = "0.1.6"
+    rows = (ROOT / f"docs/releases/v{version}.sha256").read_text(encoding="ascii").splitlines()
+    assert len(rows) == 13
+    assert all(re.fullmatch(r"[a-f0-9]{64}  [A-Za-z0-9][A-Za-z0-9_.-]+", row) for row in rows)
+    checksums = {name: digest for digest, name in (row.split() for row in rows)}
+    installer = f"QualiQuery_{version}_x64-setup.exe"
+    portable = f"QualiQuery-{version}-portable-windows-x64.zip"
+    wheel = f"qualiquery-{version}-py3-none-any.whl"
+    demo = "QualiQuery-demo.html"
+    assert set(checksums) == {
+        installer, installer + ".sig", f"QualiQuery_{version}_x64_zh-CN.msi", portable, wheel, demo,
+        "latest.json", "latest-gh-proxy-com.json", "latest-ghproxy-net.json",
+        "SHA256SUMS.txt", "SHA256SUMS-portable.txt",
+        f"QualiQuery-v{version}-ci.sigstore.json", f"QualiQuery-v{version}-desktop-release.sigstore.json",
+    }
+    notes = (ROOT / f"docs/RELEASE-NOTES-{version}.md").read_text(encoding="utf-8")
+    guide = (ROOT / "docs/CODE-SIGNING.md").read_text(encoding="utf-8")
+    for filename in (installer, portable, wheel):
+        assert checksums[filename] in notes and checksums[filename] in guide
+    for workflow in ("ci", "desktop-release"):
+        bundle = f"QualiQuery-v{version}-{workflow}.sigstore.json"
+        for document in (notes, guide):
+            assert f"--bundle {bundle}" in document
+            assert f"--signer-workflow QualiQuery/QualiQuery/.github/workflows/{workflow}.yml" in document
+    if version == __version__:
+        assert (ROOT / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines() == rows
+        for name in ("README.md", "README.en.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            links = set(re.findall(r"https://github\.com/QualiQuery/QualiQuery/releases/download/([^\s)]+)", text))
+            expected = (installer, portable, demo, "SHA256SUMS-portable.txt")
+            assert links == {f"v{version}/{file}" for file in expected}, name
+
+
+def test_mcp_install_buttons_match_the_registry():
+    package, = manifest("integrations/mcp-registry/server.json")["packages"]
+    config = {
+        "command": package["runtimeHint"],
+        "args": ["--from", f"qualiquery[mcp]=={__version__}", package["identifier"], "mcp"],
+    }
+    for name in ("README.md", "README.en.md", "docs/MCP.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert f'uvx --from "qualiquery[mcp]=={__version__}" qualiquery mcp-doctor --json' in text
+        cursor, = re.findall(r"\]\(https://cursor\.com/en/install-mcp\?([^\s)]+)\)", text)
+        params = parse_qs(cursor, strict_parsing=True)
+        assert params["name"] == ["qualiquery"]
+        encoded, = params["config"]
+        assert json.loads(base64.b64decode(encoded, validate=True)) == config, name
+        vscode, = re.findall(r"\]\(https://vscode\.dev/redirect\?([^\s)]+)\)", text)
+        url, = parse_qs(vscode, strict_parsing=True)["url"]
+        assert url.startswith("vscode:mcp/install?")
+        assert json.loads(unquote(urlsplit(url).query)) == {"name": "qualiquery", **config}, name

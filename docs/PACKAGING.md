@@ -1,6 +1,6 @@
 # 安装包体积账本与打包说明（PACKAGING）
 
-0.1.5 安装包为 33,047,370 字节（31.52 MiB）。[签名和校验和](CODE-SIGNING.md) · [安装验收](INSTALL-CHECKLIST.md) · [发布流程](PUBLISH.md)
+0.1.6 安装包为 31,688,545 字节（30.22 MiB）。[签名和校验和](CODE-SIGNING.md) · [安装验收](INSTALL-CHECKLIST.md) · [发布流程](PUBLISH.md)
 
 ## 历史体积记录
 

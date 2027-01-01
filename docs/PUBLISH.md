@@ -1,6 +1,6 @@
-# 0.1.5 发布与复验
+# 0.1.6 发布与复验
 
-[发行说明](RELEASE-NOTES-0.1.5.md) · [本地验证](release-readiness.md) · [安装验收](INSTALL-CHECKLIST.md)
+[发行说明](RELEASE-NOTES-0.1.6.md) · [本地验证](release-readiness.md) · [安装验收](INSTALL-CHECKLIST.md)
 
 1. 在发布仓核对版本，运行 CI。执行 `pnpm --dir apps/web build` 和 `pnpm --dir apps/web demo:build`，用 `python scripts/build_wheel.py` 构建包含界面的 wheel。
 2. 运行 `scripts/desktop-build.ps1 -Bundles nsis` 和 `python scripts/check_desktop_bundle.py`。使用原更新密钥签名，按下文检查三个更新清单。便携包另用 `scripts/build_portable.py` 构建。
@@ -12,6 +12,7 @@
 - 参照[下载验证与 Windows 证书接入](CODE-SIGNING.md)区分 Windows 证书、Tauri 更新签名和 GitHub 证明。更新密钥由发布环境注入，校验和必须在所有文件签名完成后生成。
 - `desktop-release` 的 main 运行生成独立构建产物。使用新版本标签时，先准备同名 GitHub 草稿。工作流检查版本号、校验和、安装与升级，随后只向草稿追加新文件。若草稿不存在或附件重名，请先核查发布状态。
 - 发布前按[安装验收清单](INSTALL-CHECKLIST.md)核对实际二进制。CI 构建的 wheel、便携包和安装器可以按实际提交验证来源。手动替换或重新签名后的文件需分别验证。
+- [0.1.6 校验清单](releases/v0.1.6.sha256)包含全部 13 个附件。对照标签提交分别验证 CI 与 desktop-release 的证明，核对 PyPI wheel 的字节和 MCP Registry 的启动参数。
 - [原始 0.1.5 校验清单](releases/v0.1.5.sha256)固定了当时公开的 11 份附件，另附一份签名证明。原有安装器、校验文件和标签保留原样。出现问题时请发布新版本并说明影响。
 
 ---
