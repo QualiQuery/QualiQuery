@@ -22,15 +22,6 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from qualiquery import __version__
-from qualiquery.api import build_router
-from qualiquery.core.config import active_profile, config, store, validate_runtime_security
-from qualiquery.core.db import dispose_db, init_db
-from qualiquery.core.jobs import reap_orphans
-from qualiquery.core.logbuf import install_log_capture
-from qualiquery.core.maintenance import run_maintenance
-from qualiquery.core.mcp_http_runtime import runtime as mcp_http_runtime
-from qualiquery.core.proxy_pool import pool as proxy_pool
-from qualiquery.net.ipv6_pool import ipv6_pool
 
 log = logging.getLogger("qualiquery")
 
@@ -58,13 +49,14 @@ def _resolve_web_dist() -> Path:
     source = Path(__file__).resolve().parents[2] / "apps" / "web" / "dist"
     if (source / "index.html").is_file():
         return source
+    from qualiquery.core.config import store
+
     return (store.home / "apps" / "web" / "dist").resolve()
 
 
-WEB_DIST = _resolve_web_dist()
-
-
 async def _maintenance_loop(stop: asyncio.Event) -> None:
+    from qualiquery.core.maintenance import run_maintenance
+
     while not stop.is_set():
         try:
             await asyncio.wait_for(stop.wait(), timeout=6 * 60 * 60)
@@ -77,6 +69,15 @@ async def _maintenance_loop(stop: asyncio.Event) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from qualiquery.core.config import config, store, validate_runtime_security
+    from qualiquery.core.db import dispose_db, init_db
+    from qualiquery.core.jobs import reap_orphans
+    from qualiquery.core.logbuf import install_log_capture
+    from qualiquery.core.maintenance import run_maintenance
+    from qualiquery.core.mcp_http_runtime import runtime as mcp_http_runtime
+    from qualiquery.core.proxy_pool import pool as proxy_pool
+    from qualiquery.net.ipv6_pool import ipv6_pool
+
     install_log_capture()
     await init_db()
     reaped = await reap_orphans()
@@ -103,6 +104,9 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    from qualiquery.api import build_router
+    from qualiquery.core.config import active_profile, store
+
     app = FastAPI(
         title="QualiQuery",
         version=__version__,
@@ -173,17 +177,18 @@ def create_app() -> FastAPI:
 
 
 def _mount_web(app: FastAPI) -> None:
-    if (WEB_DIST / "assets").is_dir():
-        app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
+    web_dist = _resolve_web_dist()
+    if (web_dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=web_dist / "assets"), name="assets")
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa(full_path: str):
         if full_path.startswith("api/"):
             return HTMLResponse("Not Found", status_code=404)
-        candidate = (WEB_DIST / full_path).resolve()
-        if WEB_DIST.exists() and candidate.is_relative_to(WEB_DIST.resolve()) and candidate.is_file():
+        candidate = (web_dist / full_path).resolve()
+        if web_dist.exists() and candidate.is_relative_to(web_dist.resolve()) and candidate.is_file():
             return FileResponse(candidate)
-        index = WEB_DIST / "index.html"
+        index = web_dist / "index.html"
         if index.is_file():
             return FileResponse(index)
         return HTMLResponse(
@@ -196,7 +201,17 @@ def _mount_web(app: FastAPI) -> None:
         )
 
 
-app = create_app()
+def __getattr__(name: str) -> FastAPI | Path:
+    """保留 ASGI 和打包入口，避免 CLI 自检或安装预览先读取配置、创建数据库目录。"""
+    value: FastAPI | Path
+    if name == "app":
+        value = create_app()
+    elif name == "WEB_DIST":
+        value = _resolve_web_dist()
+    else:
+        raise AttributeError(name)
+    globals()[name] = value
+    return value
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -212,6 +227,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "mcp",
             "mcp-http",
             "mcp-install",
+            "mcp-doctor",
             "cache",
             "maintenance",
             "index",
@@ -245,7 +261,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="mcp-install：用户级（默认）或项目级",
     )
     parser.add_argument("--dry-run", action="store_true", help="mcp-install：只显示计划，不写任何文件")
-    parser.add_argument("--json", dest="json_output", action="store_true", help="mcp-install：输出 JSON")
+    parser.add_argument("--json", dest="json_output", action="store_true", help="mcp-install / mcp-doctor：输出 JSON")
     parser.add_argument("--data-dir", default=None, help="mcp-install：QualiQuery 数据目录")
     parser.add_argument(
         "--project-dir", default=None, help="mcp-install：项目根目录（project 作用域默认当前目录）"
@@ -257,7 +273,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--list-clients", action="store_true", help="mcp-install：列出支持与已检测到的客户端"
     )
     parser.add_argument("--uninstall", action="store_true", help="mcp-install：移除 qualiquery 配置与 Skill")
-    parser.add_argument("--force", action="store_true", help="mcp-install：即使已安装也重写配置")
+    parser.add_argument("--force", action="store_true", help="mcp-install：重写配置，允许替换冲突的连接方式或异常 env")
     parser.add_argument(
         "--yes", dest="assume_yes", action="store_true", help="mcp-install：跳过确认（非交互命令保留兼容）"
     )
@@ -266,6 +282,18 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> None:
     args = _parse_args(argv)
+    if sys.platform == "win32" and args.command in {"mcp-doctor", "mcp-install"}:
+        # Pipes default to the Windows code page. Keep redirected reports and JSON in UTF-8.
+        for stream in (sys.stdout, sys.stderr):
+            if stream is not None and not stream.isatty() and hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+    if args.command == "mcp-doctor":
+        from qualiquery.mcp_doctor import run_doctor
+
+        code = run_doctor(as_json=args.json_output)
+        if code:
+            raise SystemExit(code)
+        return
     if args.command == "mcp-install":
         from qualiquery.mcp_install import main_from_args
 
@@ -292,6 +320,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.command == "maintenance":
         from qualiquery.core.db import init_db
+        from qualiquery.core.maintenance import run_maintenance
 
         async def _maintenance() -> None:
             await init_db()
@@ -324,12 +353,16 @@ def main(argv: list[str] | None = None) -> None:
         from qualiquery.mcp_server import run_http, run_stdio
 
         if args.command == "mcp-http":
+            from qualiquery.core.config import config
+
             run_http(host=args.host or "127.0.0.1", port=args.port or config.mcp.port)
         else:
             run_stdio()
         return
 
     import uvicorn
+
+    from qualiquery.core.config import config, validate_runtime_security
 
     host = args.host or config.system.host
     port = args.port or config.system.port

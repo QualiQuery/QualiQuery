@@ -102,7 +102,9 @@ function Assert-Installation {
     $actual = Invoke-TestProcess $sidecar 'version' 90
     if ($actual -ne $Version) { throw "Expected sidecar $Version, got '$actual'" }
     if ($Version -ne '0.1.4') {
-        $result = Invoke-TestProcess $python ('"{0}" --sidecar "{1}"' -f $mcpCheck, $sidecar) 330
+        $arguments = '"{0}" --sidecar "{1}"' -f $mcpCheck, $sidecar
+        if ($Version -eq '0.1.5') { $arguments += ' --legacy-015' }
+        $result = Invoke-TestProcess $python $arguments 330
         if ($result -notmatch 'MCP OK') { throw "Installed sidecar did not pass MCP checks. $result" }
         Write-Host $result
     }

@@ -54,6 +54,7 @@ async def test_scoped_mcp_preserves_failure_and_passes_options(monkeypatch):
         return {"ok": True, "records": [record("test.invalid", category="icp_beian")]}
 
     monkeypatch.setattr(entity, "quick_query", query)
+    monkeypatch.delenv("QUALIQUERY_API_URL", raising=False)
     data = json.loads(await mcp_server.quali_entity(
         "test.invalid", kind="entity_name", categories=["algorithm"], format="md", mode="force_refresh",
     ))

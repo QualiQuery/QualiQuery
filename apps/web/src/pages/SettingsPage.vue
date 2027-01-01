@@ -14,6 +14,7 @@ import LogConsole from '@/components/LogConsole.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import AdvancedJsonDrawer from '@/components/settings/AdvancedJsonDrawer.vue'
 import AppearanceSection from '@/components/settings/AppearanceSection.vue'
+import McpConnect from '@/components/settings/McpConnect.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import UpdateSection from '@/components/settings/UpdateSection.vue'
 import { collectChangedPaths, countUnder } from '@/components/settings/diff'
@@ -427,6 +428,8 @@ onBeforeUnmount(() => {
               <template v-else>请检查后端版本。使用 stdio 的客户端不依赖此开关。</template>
               <div v-if="sectionDirty('mcp')">以上为当前运行状态。修改将在保存后应用。</div>
             </n-alert>
+
+            <mcp-connect v-if="section.key === 'mcp'" :status="mcpHttp" />
 
             <settings-section
               :section-key="section.key"

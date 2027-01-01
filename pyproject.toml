@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qualiquery"
-version = "0.1.5"
+version = "0.1.6"
 description = "国内资质证照查询的一站式聚合层：一个输入框，一张资质矩阵，一条证据链"
 readme = "README.md"
 requires-python = ">=3.11"

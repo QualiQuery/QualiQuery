@@ -10,11 +10,13 @@ from queue import Empty, Queue
 from tempfile import TemporaryDirectory
 from threading import Thread
 
-EXPECTED = {"quali_entity", "quali_sources", "quali_institutions", "quali_query", "quali_batch"}
+EXPECTED = {"quali_demo", "quali_plan", "quali_entity", "quali_sources", "quali_institutions", "quali_query", "quali_batch"}
 
 
-def check(command: list[str], home: str) -> None:
+def check(command: list[str], home: str, *, legacy: bool = False) -> None:
     env = dict(os.environ, QUALIQUERY_HOME=home, TEMP=home, TMP=home, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    for key in ("QUALIQUERY_API_URL", "QUALIQUERY_API_TOKEN"):
+        env.pop(key, None)
     with subprocess.Popen(
         [*command, "mcp"],
         env=env,
@@ -57,7 +59,12 @@ def check(command: list[str], home: str) -> None:
             send(method="notifications/initialized")
             send(id=2, method="tools/list")
             tools = receive(2)["tools"]
-            if not EXPECTED.issubset({tool["name"] for tool in tools}):
+            required = EXPECTED
+            if legacy:
+                if info["version"] != "0.1.5":
+                    raise RuntimeError("Legacy verification is only for the original 0.1.5 installer")
+                required = EXPECTED - {"quali_demo", "quali_plan"}
+            if not required.issubset({tool["name"] for tool in tools}):
                 raise RuntimeError("Missing required QualiQuery MCP tools")
             if not all((t.get("annotations") or {}).get("readOnlyHint") is True for t in tools):
                 raise RuntimeError("Expected read-only tools")
@@ -65,6 +72,8 @@ def check(command: list[str], home: str) -> None:
             catalog = json.loads(receive(3)["content"][0]["text"])
             if not catalog.get("items") or not catalog.get("categories", {}).get("algorithm"):
                 raise RuntimeError("MCP metadata lookup failed")
+            if not legacy:
+                check_ai_contract(send, receive, tools)
             print("MCP OK", info["version"], sorted(t["name"] for t in tools))
         finally:
             proc.stdin.close()
@@ -76,12 +85,50 @@ def check(command: list[str], home: str) -> None:
             raise RuntimeError(f"MCP process exited with {proc.returncode}")
 
 
+def check_ai_contract(send, receive, tools):
+    if not all({"ok", "schema_version", "tool"} <= set(t["outputSchema"]["required"]) for t in tools):
+        raise RuntimeError("Missing MCP result schema")
+
+    def call(index, name, arguments, *, error=False):
+        send(id=index, method="tools/call", params={"name": name, "arguments": arguments})
+        result = receive(index)
+        data = json.loads(result["content"][0]["text"])
+        if data != result.get("structuredContent") or bool(result.get("isError")) != error or data["ok"] == error:
+            raise RuntimeError(f"Incorrect structured result for {name}")
+        return data
+
+    demo = call(4, "quali_demo", {})
+    if not demo["fictional"] or demo["summary"]["valid_count"] != 1:
+        raise RuntimeError("Incorrect offline example")
+    args = {"value": "示例机构", "categories": ["radio_tv_production"]}
+    plan = call(5, "quali_plan", args)
+    if plan["next_call"] != {"name": "quali_entity", "arguments": args}:
+        raise RuntimeError("Scope changed between preview and lookup")
+    detail = call(6, "quali_entity", args)
+    if detail["channels"][0]["error"]["kind"] != "index_empty":
+        raise RuntimeError("An empty local index must not be interpreted as an empty result")
+    call(7, "quali_plan", {"value": "示例", "categories": []}, error=True)
+    send(id=8, method="prompts/list")
+    if "quali_audit" not in {p["name"] for p in receive(8)["prompts"]}:
+        raise RuntimeError("Missing audit prompt")
+    send(id=9, method="prompts/get", params={"name": "quali_audit", "arguments": {"value": "示例机构"}})
+    if "示例机构" not in receive(9)["messages"][0]["content"]["text"]:
+        raise RuntimeError("Audit prompt did not preserve subject")
+    send(id=10, method="resources/list")
+    if "qualiquery://guide" not in {r["uri"] for r in receive(10)["resources"]}:
+        raise RuntimeError("Missing evidence guide")
+    send(id=11, method="resources/read", params={"uri": "qualiquery://guide"})
+    if "status_basis" not in receive(11)["contents"][0]["text"]:
+        raise RuntimeError("Incomplete evidence guide")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sidecar", type=Path)
+    parser.add_argument("--legacy-015", action="store_true", help="Test the published 0.1.5 installer")
     args = parser.parse_args()
     command = [str(args.sidecar.resolve())] if args.sidecar else [sys.executable, "-m", "qualiquery.main"]
     # Keep the frozen build's extraction folder on the build volume (see docs/PACKAGING.md).
     build_dir = args.sidecar.resolve().parent if args.sidecar else None
     with TemporaryDirectory(prefix="qq-mcp-smoke-", dir=build_dir) as temp:
-        check(command, temp)
+        check(command, temp, legacy=args.legacy_015)

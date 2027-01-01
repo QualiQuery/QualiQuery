@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import math
 import os
 import re
 import stat
@@ -511,12 +512,24 @@ def _commit_file(
 
 
 def _load_json_document(path: Path, original: bytes) -> dict[str, Any]:
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise _MCPError(f"{path} 的 JSON 中存在重复键，重写会丢失配置；未修改文件")
+        return result
+
+    def finite_number(raw: str) -> float:
+        number = float(raw)
+        if not math.isfinite(number):
+            raise _MCPError(f"{path} 的 JSON 含非有限数值；未修改文件")
+        return number
+
     try:
         text = original.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise _MCPError(f"{path} 不是有效的 UTF-8 JSON：{exc}；未修改文件") from exc
     try:
-        loaded = json.loads(text)
+        loaded = json.loads(text, object_pairs_hook=unique_object, parse_constant=finite_number, parse_float=finite_number)
     except json.JSONDecodeError as exc:
         raise _MCPError(
             f"{path} JSON 解析失败（第 {exc.lineno} 行第 {exc.colno} 列）：{exc.msg}；未修改文件"
@@ -524,6 +537,34 @@ def _load_json_document(path: Path, original: bytes) -> dict[str, Any]:
     if not isinstance(loaded, dict):
         raise _MCPError(f"{path} 顶层不是 JSON 对象；未修改文件")
     return loaded
+
+
+def _merge_stdio_entry(
+    path: Path, existing: dict[str, Any], entry: dict[str, Any], *, force: bool
+) -> dict[str, Any]:
+    """保留客户端附加字段与额外环境变量，避免混合远程地址和本地启动命令。"""
+    remote_keys = {
+        "url", "serverUrl", "httpUrl", "headers", "http_headers", "env_http_headers", "bearer_token_env_var",
+    }
+    conflicts = remote_keys.intersection(existing)
+    for key in ("type", "transport"):
+        if key in existing and existing[key] != "stdio":
+            conflicts.add(key)
+    env = existing.get("env", {})
+    if not isinstance(env, dict):
+        conflicts.add("env")
+        env = {}
+    if conflicts and not force:
+        raise _MCPError(
+            f"{path} 的 qualiquery 条目含与 stdio 不兼容的字段（{', '.join(sorted(conflicts))}）；"
+            "未修改文件。请手动处理，或使用 --force 移除冲突字段并改为 stdio。"
+        )
+    merged = {key: value for key, value in existing.items() if key not in conflicts}
+    for key, value in entry.items():
+        if key not in merged or key in ("type", "command", "args"):
+            merged[key] = value
+    merged["env"] = {**env, **entry["env"]}
+    return merged
 
 
 def _install_json_config(
@@ -549,18 +590,7 @@ def _install_json_config(
         existing = servers.get(SERVER_KEY, _MISSING)
         merged = entry
         if isinstance(existing, dict):
-            # 用户自己加的 timeout / disabled / autoApprove / 额外 env 保留；
-            # command / args / type / env 由本安装器管理。
-            merged = dict(existing)
-            for key, value in entry.items():
-                if key not in merged or key in ("type", "command", "args", "env"):
-                    merged[key] = value
-            existing_env = existing.get("env")
-            new_env = entry.get("env")
-            if isinstance(existing_env, dict) and isinstance(new_env, dict):
-                env = dict(existing_env)
-                env.update(new_env)
-                merged["env"] = env
+            merged = _merge_stdio_entry(path, existing, entry, force=force)
         elif existing is not _MISSING and not force:
             raise _MCPError(
                 f"{path} 的 mcpServers.qualiquery 不是对象；未修改文件。"
@@ -862,17 +892,7 @@ def _install_toml_config(
         raise _MCPError(f"{path} 的 mcp_servers.qualiquery 不是表（可能为数组表）；未修改文件")
     merged = entry
     if isinstance(existing, dict):
-        # 保留用户在 Codex 条目里自己加的字段（如 startup_timeout_sec / enabled_tools）。
-        merged = dict(existing)
-        for key, value in entry.items():
-            if key not in merged or key in ("command", "args", "env"):
-                merged[key] = value
-        existing_env = existing.get("env")
-        new_env = entry.get("env")
-        if isinstance(existing_env, dict) and isinstance(new_env, dict):
-            env = dict(existing_env)
-            env.update(new_env)
-            merged["env"] = env
+        merged = _merge_stdio_entry(path, existing, entry, force=force)
     if existing is not _MISSING and merged == existing and not force:
         return FileOp(path=path, action="unchanged", changed=False, existed=True)
 
@@ -2309,6 +2329,8 @@ def format_report(
         lines.append(f"完成：{ok_count} 个成功，{failed_count} 个失败。")
     else:
         lines.append(f"完成：{ok_count} 个客户端处理成功。")
+    if not dry_run and not uninstall and any(r.get("ok") and r.get("client") != "dsh" for r in results):
+        lines.append("可运行 qualiquery mcp-doctor 离线检查本机 stdio 服务，再重启客户端并调用 quali_demo。")
     return "\n".join(lines)
 
 
@@ -2402,13 +2424,13 @@ def main_from_args(
             if part:
                 tokens.append(part)
     want_all = bool(getattr(args, "install_all", False))
-    if not tokens and not want_all:
+    if not raw_values and not want_all:
         tokens = ["auto"]
 
     explicit: list[str] = []
     use_auto = False
     use_all = want_all
-    invalid: list[str] = []
+    invalid: list[str] = ["空的 --client"] if raw_values and not tokens else []
     for token in tokens:
         lowered = token.lower()
         if lowered == "auto":
@@ -2440,7 +2462,7 @@ def main_from_args(
             ]
         selected = explicit + auto_names
 
-    if not uninstall and not dry_run and importlib.util.find_spec("mcp") is None:
+    if selected and not uninstall and not dry_run and importlib.util.find_spec("mcp") is None:
         message = (
             "当前 Python 环境没有安装 mcp 依赖；生成的配置将无法启动 MCP server。"
             '请先执行 pip install -e ".[mcp]"（或 pip install "qualiquery[mcp]"）后重试。'

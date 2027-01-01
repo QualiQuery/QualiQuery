@@ -18,7 +18,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 HOST = "127.0.0.1"
-EXPECTED = {"quali_entity", "quali_query", "quali_batch", "quali_institutions", "quali_sources"}
+EXPECTED = {"quali_demo", "quali_plan", "quali_entity", "quali_query", "quali_batch", "quali_institutions", "quali_sources"}
 
 
 def ports() -> tuple[int, int]:
@@ -84,6 +84,12 @@ async def check_mcp(url: str) -> None:
             if result.is_error or not result.content:
                 raise RuntimeError(f"quali_institutions failed {result}")
             catalog = json.loads(result.content[0].text)
+            demo = await session.call_tool("quali_demo", {})
+            if result.structured_content != catalog or not demo.structured_content["fictional"]:
+                raise RuntimeError("MCP structured content is missing or diverges from text")
+            plan = await session.call_tool("quali_plan", {"value": "示例机构", "categories": ["algorithm"]})
+            if plan.is_error or plan.structured_content["tasks"][0]["target"] != "cac/algorithm":
+                raise RuntimeError("MCP did not honor the requested scope")
             if not catalog["ok"] or not catalog["items"] or not catalog["categories"].get("radio_tv_production"):
                 raise RuntimeError("MCP returned an incomplete institution catalog")
 

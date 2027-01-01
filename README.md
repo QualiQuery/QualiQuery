@@ -12,6 +12,10 @@
 [![PyPI](https://img.shields.io/pypi/v/qualiquery)](https://pypi.org/project/qualiquery/)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+**让 AI 通过 MCP 核对企业资质。** 直接把下面这句话发给能在本机执行命令的助手，或[选择其他客户端](docs/MCP.md#clients)。
+
+> 为 Codex 安装 QualiQuery，先预览配置再接入。重开会话后，请用它列出算法和生成式 AI 备案的类别 ID，暂时不要查真实企业。安装步骤见 https://github.com/QualiQuery/QualiQuery/blob/main/docs/MCP.md
+
 ![虚构企业报告。五项检查中，算法备案有有效性依据，生成式 AI 备案仅匹配产品名，需复核主体。](docs/screenshots/report-zh.png)
 
 ## 体验离线报告
@@ -39,36 +43,26 @@ pnpm --dir apps/web demo:build
 
 ## 接入 AI
 
-需要 Python 3.11 或更高版本。以 Codex 为例，第三行预览变更，第四行写入配置。可将 `codex` 换成 `--list-clients` 中的客户端名。
+**自己接入**也只需一个 Python 3.11+ 虚拟环境。第二行预览配置与 Skill 路径，第三行才写入。
 
 ```bash
 python -m pip install "qualiquery[mcp]==0.1.5"
-qualiquery mcp-install --list-clients
 qualiquery mcp-install --client codex --dry-run
 qualiquery mcp-install --client codex
 ```
 
-重新打开会话，试着问「核对这家公司的算法和生成式 AI 备案，列出来源和观测时间，把主体待核、结果不完整和查询失败分开」。使用时附上企业全称。
+重开会话后问「用 `quali_institutions` 列出算法和生成式 AI 备案的类别 ID，不查企业」。检查调用记录和返回的 `algorithm`、`genai`。默认 stdio 由客户端启动，无需另跑 `qualiquery serve`。DeepSeek Harness 默认使用 `http://127.0.0.1:16182/mcp`，须保持本机服务运行。
 
-| 任务 | MCP 工具 |
-| --- | --- |
-| 按主体查询，或指定资质类别 | `quali_entity` |
-| 查询一个机构的特定口径 | `quali_query` |
-| 按多组关键词和口径批量查询 | `quali_batch` |
-| 查看可选机构、口径及来源限制 | `quali_institutions`、`quali_sources` |
+**查询真实企业**时，把示例中的方括号替换为完整的中文登记名称。查询词可能发给对应的公开来源。
+
+> 用 QualiQuery 只查「[企业全称]」的算法和生成式 AI 备案。逐条列登记主体、来源和观测时间，另列产品同名但主体待核、结果不完整和未取到的口径。
+
+**源码开发版**另有离线试用。按[开发版步骤](docs/MCP.md#development)安装，运行 `qualiquery mcp-doctor --json`。让助手调用 `quali_demo()` 解释为什么虚构报告只有一条计入有效，再用 `quali_plan` 预览查询范围。公开版 0.1.5 提供五个工具，不含这两个新工具和诊断命令。
 
 [![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS41IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
 [![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.5%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
 
-按钮需要 `uv`，仅配置 MCP。已接好 MCP 的用户可以单独安装 [Skill](.agents/skills/qualiquery/SKILL.md)。
-
-```bash
-npx skills add QualiQuery/QualiQuery --skill qualiquery -a codex
-```
-
-[官方 MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery) · [客户端配置、卸载与排错](docs/MCP.md)
-
-从 0.1.5 起，DeepSeek Harness 默认连接本机 `http://127.0.0.1:16182/mcp`，需要保持主服务运行。其余客户端默认仍用 stdio。
+按钮需要 `uv`，只配置公开版 MCP。查看[九种客户端配置、Skill、验证和卸载](docs/MCP.md)或[官方 MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery)。
 
 ## 本地运行
 

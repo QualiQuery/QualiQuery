@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -21,6 +21,9 @@ class EntityRequest(BaseModel):
     value: str = Field(min_length=1)
     categories: list[Category] | None = Field(default=None, min_length=1)
     format: str = "json"
+    kind: Literal["domain", "entity_name", "uscc"] | None = None
+    mode: Literal["auto", "force_refresh"] | None = None
+    total_timeout: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     timeout: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     concurrency: int | None = Field(default=None, ge=1)
 
@@ -72,6 +75,12 @@ async def post_entity(payload: EntityRequest, _user: str | None = Depends(requir
     kwargs: dict = {"format": payload.format}
     if not payload.value.strip():
         raise HTTPException(status_code=422, detail="输入不能为空")
+    if payload.kind:
+        kwargs["kind"] = payload.kind
+    if payload.mode:
+        kwargs["mode"] = payload.mode
+    if payload.total_timeout:
+        kwargs["total_timeout"] = payload.total_timeout
     if payload.timeout:
         kwargs["timeout"] = payload.timeout
     if payload.concurrency:

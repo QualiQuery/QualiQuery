@@ -1,5 +1,6 @@
 """Browser smoke test for a built UI. Use a local browser and an isolated synthetic source."""
 import argparse
+import json
 import os
 import socket
 import threading
@@ -235,6 +236,34 @@ def check(browser_channel: str | None, shots: Path | None, demo: Path | None):
             if shots:
                 page.screenshot(path=shots / "comparison.png")
             print("OK: demo, partial results, export, reload, archived evidence, mobile, scope and certificate comparison")
+            page.goto(root + "/settings?tab=mcp")
+            connect = page.locator(".connect")
+            expect(connect).to_contain_text("quali_demo")
+            expect(connect.locator("pre")).to_have_count(0)
+
+            def running(route):
+                reply = route.fetch()
+                payload = reply.json()
+                payload["mcp_http"] = {"running": True, "host": "127.0.0.1", "port": 17123,
+                                       "path": "/mcp", "url": "http://127.0.0.1:17123/mcp", "error": None}
+                route.fulfill(response=reply, json=payload)
+
+            page.route("**/api/config", running)
+            page.reload()
+            expect(connect.locator("pre")).to_have_text("codex mcp add qualiquery --url http://127.0.0.1:17123/mcp")
+            connect.locator(".n-select").click()
+            page.locator(".n-base-select-option").filter(has_text="VS Code").click()
+            expect(page.locator(".n-base-select-option").first).to_be_hidden()
+            snippet = json.loads(connect.locator("pre").inner_text())
+            assert snippet["servers"]["qualiquery"] == {"type": "http", "url": "http://127.0.0.1:17123/mcp"}
+            if shots:
+                page.screenshot(path=shots / "mcp.png")
+            page.set_viewport_size({"width": 375, "height": 800})
+            expect(connect).to_be_visible()
+            if shots:
+                page.screenshot(path=shots / "mcp-mobile.png")
+            assert page.evaluate("document.documentElement.scrollWidth") <= 375 and not errors, errors
+            print("OK: MCP disabled state, live port, Codex and VS Code setup, mobile")
             browser.close()
         finally:
             server.should_exit = True

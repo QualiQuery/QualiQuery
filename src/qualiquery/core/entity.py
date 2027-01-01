@@ -153,19 +153,22 @@ def _available_plan(
     return plan, skipped
 
 
-def preview_plan(value: str, categories: list[str] | None = None) -> dict[str, Any]:
+def preview_plan(value: str, categories: list[str] | None = None, *, kind: str | None = None) -> dict[str, Any]:
     """Preview only. A domain's actual coverage depends on resolving its operator."""
-    kind = parse_target(value).kind
-    domain = kind == TargetKind.DOMAIN
+    detected = parse_target(value, kind).kind
+    domain = detected == TargetKind.DOMAIN
     plan, skipped = _available_plan(
-        INSTITUTIONS, kind=TargetKind.ENTITY_NAME if domain else kind, original_domain=domain,
+        INSTITUTIONS, kind=TargetKind.ENTITY_NAME if domain else detected, original_domain=domain,
         categories=set(categories or ()),
     )
     return {
-        "kind": str(kind), "planned": len(plan.items), "skipped": skipped, "requires_resolution": domain,
+        "kind": str(detected), "planned": len(plan.items), "skipped": skipped, "requires_resolution": domain,
         "categories": {key: category_label(key) for key in all_categories()},
         "tasks": [
-            {"institution": inst.short, "channel": channel.label, "source": source.label}
+            {
+                "institution": inst.short, "channel": channel.label, "source": source.label,
+                "institution_id": inst.id, "channel_id": channel.id, "source_id": source.id,
+            }
             for inst, channel, source in plan.items
         ],
     }
@@ -177,7 +180,7 @@ async def resolve(value: str, *, kind: str | None = None, mode: str = "auto") ->
         try:
             result = await quick_query("miit", "icp_web", target.value, kind="domain", mode=mode)
         except Exception as exc:
-            log.warning("域名主办单位解析失败：%s", exc)
+            log.warning("域名主办单位解析失败：%s", type(exc).__name__)
             result = {"ok": False, "error": {"kind": "adapter_error", "message": "无法读取 ICP 备案"}}
         records = result.get("records") or []
         names = {}
@@ -194,12 +197,12 @@ async def resolve(value: str, *, kind: str | None = None, mode: str = "auto") ->
         if len(names) == 1 and result.get("ok") and not result.get("partial"):
             return Resolution("domain", target.value, entity_name=next(iter(names.values())),
                               via="miit/icp_web", note="由 ICP 备案反推主办单位")
-        reason = (result.get("error") or {}).get("message")
+        reason = "无法确认 ICP 主办单位"
         if len(names) > 1:
             reason = "该域名对应多个主办单位"
         elif result.get("partial"):
             reason = "备案结果不完整，无法唯一确认主办单位"
-        return Resolution("domain", target.value, note=f"{reason or '无法确认 ICP 主办单位'}，请直接输入公司名称",
+        return Resolution("domain", target.value, note=f"{reason}，请直接输入公司名称",
                           icp_result=result)
     if target.kind == TargetKind.USCC:
         return Resolution("uscc", target.value, uscc=target.normalized, via="input")
@@ -252,8 +255,8 @@ async def _one(
         base["error"] = {"kind": "timeout", "message": f"超过 {timeout:.2g}s 未返回"}
         return base
     except Exception as exc:  # noqa: BLE001
-        log.warning("聚合查询 %s/%s 失败：%s", institution.id, channel.id, exc)
-        base["error"] = {"kind": "adapter_error", "message": str(exc)}
+        log.warning("聚合查询 %s/%s 失败：%s", institution.id, channel.id, type(exc).__name__)
+        base["error"] = {"kind": "adapter_error", "message": "渠道执行失败，请检查运行环境。"}
         return base
 
     base["ok"] = bool(result.get("ok"))
@@ -530,7 +533,14 @@ def to_markdown(result: dict[str, Any]) -> str:
         if [r for r in (channel.get("records") or []) if str(r.get("status")) != "not_listed"]:
             grouped.setdefault(channel["institution"], []).append(channel)
 
-    if not grouped:
+    omitted = sum(
+        (c.get("records_omitted") or 0) + (c.get("records_truncated") or 0) for c in result.get("channels", [])
+    )
+    if omitted:
+        lines += [f"> 本报告按显示设置省略 {omitted} 条记录的明细，汇总仍按全部返回记录统计。", ""]
+    elif result.get("outcome") in {"all_failed", "no_applicable_channels"}:
+        lines += ["> 本次未取得有效观测，不能据此判断主体没有资质。", ""]
+    elif not grouped:
         lines += ["> 没有查到任何资质记录。请查看下方各口径的观测结果与覆盖范围，未命中不能证明没有资质。", ""]
 
     for institution, channels in grouped.items():
@@ -601,6 +611,9 @@ def to_markdown(result: dict[str, Any]) -> str:
         elif any(r.get("status") == "not_listed" for r in rows):
             title = "本次官方响应明确未列入"
             details.append("仅代表本次观测")
+        elif not rows and (channel.get("records_omitted") or channel.get("records_truncated")):
+            title = "已省略明细"
+            details.append(f"返回 {channel['records_count']} 条")
         elif not rows:
             title = "本地快照未命中" if channel.get("cached") or outcome == "snapshot_miss" else "本次查询未命中"
         else:

@@ -88,7 +88,9 @@ def test_packaged_skill_matches_canonical_and_frontmatter():
     assert canonical.is_file()
     assert packaged.is_file()
     assert packaged.read_bytes() == canonical.read_bytes()
-    assert mcp_install.canonical_skill_path().resolve() == packaged.resolve()
+    installed = mcp_install.canonical_skill_path().resolve()
+    assert installed == Path(mcp_install.__file__).resolve().parent / "skills" / "qualiquery" / "SKILL.md"
+    assert installed.read_bytes() == canonical.read_bytes()
 
     text = packaged.read_text(encoding="utf-8")
     match = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
@@ -316,6 +318,10 @@ def test_claude_code_project_scope(tmp_path, no_console_script):
     ("content", "needle"),
     [
         pytest.param(b"{not json", "JSON 解析失败", id="broken-json"),
+        pytest.param(b'{"other": {"x": 1, "x": 2}}', "重复键", id="duplicate-nested-key"),
+        pytest.param(b'{"other": NaN}', "非有限数值", id="nan"),
+        pytest.param(b'{"other": 1e500}', "非有限数值", id="overflow"),
+        pytest.param(b'{"mcpServers": {"qualiquery": {"env": []}}}', "--force", id="env-array"),
         pytest.param(b"[]\n", "顶层不是 JSON 对象", id="top-level-array"),
         pytest.param(b'{"mcpServers": []}\n', "mcpServers 不是 JSON 对象", id="servers-array"),
         pytest.param(b'{"mcpServers": null}\n', "mcpServers 不是 JSON 对象", id="servers-null"),
@@ -2443,7 +2449,8 @@ def test_main_from_args_auto_detects_and_filters_by_scope(tmp_path, capsys, no_c
     assert (home / ".cline" / "data" / "settings" / "cline_mcp_settings.json").is_file()
 
 
-def test_main_from_args_auto_without_detected_clients_is_noop(tmp_path, capsys, no_console_script):
+def test_main_from_args_auto_without_detected_clients_is_noop(tmp_path, capsys, no_console_script, monkeypatch):
+    monkeypatch.setattr(mcp_install.importlib.util, "find_spec", lambda name: None)
     home = tmp_path / "home"
     home.mkdir()
     data_dir = tmp_path / "data"
@@ -2457,6 +2464,52 @@ def test_main_from_args_auto_without_detected_clients_is_noop(tmp_path, capsys, 
     assert not data_dir.exists()
     assert not (home / ".agents").exists()
     assert not (home / ".claude").exists()
+
+
+def test_explicit_empty_client_does_not_trigger_auto_install(tmp_path, capsys):
+    home = tmp_path / "home"
+    (home / ".codex").mkdir(parents=True)
+    args = _main_parse(["mcp-install", "--client", " , ", "--json"])
+    assert mcp_install.main_from_args(args, home=home, env={}, platform=PLATFORM) == 1
+    assert "--client" in json.loads(capsys.readouterr().out)["error"]
+    assert not (home / ".codex" / "config.toml").exists()
+
+
+@pytest.mark.parametrize("client", ["codex", "claude-code"])
+def test_remote_transport_requires_explicit_conversion(client, tmp_path, no_console_script):
+    home = tmp_path / "home"
+    if client == "codex":
+        path = home / ".codex" / "config.toml"
+        original = (
+            '[mcp_servers.qualiquery]\nurl = "https://example.invalid"\n'
+            'bearer_token_env_var = "PRIVATE"\nenabled = false\nenv = { KEEP = "1" }\n'
+        )
+    else:
+        path = home / ".claude.json"
+        original = json.dumps({"mcpServers": {"qualiquery": {
+            "type": "http", "url": "https://example.invalid", "headers": {"Auth": "PRIVATE"},
+            "env": {"KEEP": "1"}, "enabled": False,
+        }}})
+    path.parent.mkdir(parents=True)
+    path.write_bytes(original.encode())
+    refused = _install([client], tmp_path)[0]
+    assert not refused["ok"] and "--force" in refused["error"] and "PRIVATE" not in refused["error"]
+    assert path.read_bytes() == original.encode() and not _backup(path).exists()
+
+    converted = _install([client], tmp_path, force=True)[0]
+    assert converted["ok"] and _backup(path).read_bytes() == original.encode()
+    text = path.read_text(encoding="utf-8")
+    assert "PRIVATE" not in text and "example.invalid" not in text
+    if client == "codex":
+        entry = tomllib.loads(text)["mcp_servers"]["qualiquery"]
+    else:
+        entry = json.loads(text)["mcpServers"]["qualiquery"]
+        assert entry["type"] == "stdio"
+    assert entry["enabled"] is False and entry["env"]["KEEP"] == "1"
+    assert entry["command"] == sys.executable and entry["args"][-1] == "mcp"
+    assert not _install([client], tmp_path)[0]["changed"]
+    report = mcp_install.format_report([converted], scope="user", data_dir=tmp_path, dry_run=False)
+    assert "qualiquery mcp-doctor" in report
 
 
 def test_main_from_args_all_project_scope_skips_user_only_clients(

@@ -1,6 +1,6 @@
 {
   "name": "qualiquery",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "国内资质证照查询聚合：一次输入，查遍工信部 ICP 备案、公安联网备案、网信办算法/生成式 AI/区块链备案、增值电信许可、食品与医疗器械、海关信用、文旅与广电许可、专利公布公告。数据来自各政府网站的公开发布内容，非官方接口。",
   "homepage": "https://github.com/QualiQuery/QualiQuery",
   "repository": { "type": "git", "url": "https://github.com/QualiQuery/QualiQuery.git" },
@@ -15,7 +15,21 @@
     "idempotent_hint": true,
     "open_world_hint": true
   },
+  "prompts": [{"name": "quali_audit", "arguments": ["value"]}],
+  "resources": [{"uri": "qualiquery://guide", "mimeType": "text/markdown"}],
   "tools": [
+    {
+      "name": "quali_demo",
+      "description": "离线虚构示例，展示证据与冲突处理。不能用于真实核验。",
+      "read_only": true,
+      "input": {}
+    },
+    {
+      "name": "quali_plan",
+      "description": "离线预览查询范围、前置条件、跳过原因及后续调用参数。",
+      "read_only": true,
+      "input": {"value": "string", "kind": "domain|entity_name|uscc|null", "categories": "string[]|null"}
+    },
     {
       "name": "quali_entity",
       "description": "按企业名、域名或统一社会信用代码查询适用来源。域名先通过 ICP 备案识别主办单位。可指定类别。结合 related、status_basis、partial 和 skipped 判断归属、有效性和覆盖范围。",
@@ -42,7 +56,10 @@
         "kind": "string|null",
         "mode": "auto|force_refresh",
         "source": "string|null",
-        "timeout_ms": "int (default 60000)"
+        "timeout_ms": "int (default 60000)",
+        "page_num": "int 1-10000|null",
+        "page_size": "int 1-50|null",
+        "include_payload": "boolean (default false)"
       }
     },
     {
@@ -57,6 +74,7 @@
         "concurrency": "int 1-6",
         "include_records": "boolean",
         "max_records_per_cell": "int",
+        "include_payload": "boolean (default false)",
         "timeout_ms": "int (default 30000, per cell)"
       }
     },

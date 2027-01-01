@@ -39,6 +39,7 @@ NOTES = """QualiQuery {version}  ·  Windows x64 便携测试版
 Web 服务固定绑定 127.0.0.1，默认端口 8000。如端口被占用，以终端显示的地址为准。
 MCP HTTP 默认使用 127.0.0.1:16182/mcp，可在「设置 → MCP」查看状态或关闭。
 使用 stdio 的客户端可运行 QualiQuery.exe mcp。
+运行 QualiQuery.exe mcp-doctor 可离线自检。用 QualiQuery.exe mcp-install --client codex --dry-run 预览配置。
 本机配置、历史和缓存位于同级 portable-data 目录。不要将此目录一起分享。
 便携版仅使用浏览器界面，没有托盘、自启和应用内更新。更新前先退出并备份 portable-data。
 
@@ -182,6 +183,7 @@ def build(out: Path, web_dist: Path, demo: Path) -> None:
         check_xlsx(exe, env, work)
         subprocess.run([sys.executable, str(ROOT / "scripts/mcp_smoke.py"), "--sidecar", str(exe)],
                        check=True, cwd=work, env=env)
+        subprocess.run([str(exe), "mcp-doctor", "--json"], check=True, cwd=work, env=env, timeout=150)
         data = exe.parent / "portable-data"
         data.mkdir()
         with socket.socket() as sock:

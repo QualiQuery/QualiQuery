@@ -244,9 +244,10 @@ async def test_snapshot_times_reach_http_and_archived_markdown(roster):
             assert "快照超过刷新周期" not in next(line for line in text.splitlines() if line.startswith("| B |"))
 
 
-async def test_snapshot_times_reach_mcp_detail_and_counts_survive_omission(roster):
+async def test_snapshot_times_reach_mcp_detail_and_counts_survive_omission(roster, monkeypatch):
     from qualiquery import mcp_server
 
+    monkeypatch.delenv("QUALIQUERY_API_URL", raising=False)
     params = {"value": "示例机构", "categories": ["radio_tv_production"]}
     detail = json.loads(await mcp_server.quali_entity(**params))
     assert_roster(detail["channels"][0])

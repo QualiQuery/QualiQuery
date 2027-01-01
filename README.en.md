@@ -12,6 +12,10 @@ Check public filings and licences for a company in mainland China by legal name,
 [![PyPI](https://img.shields.io/pypi/v/qualiquery)](https://pypi.org/project/qualiquery/)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+**Give your AI assistant access to public filings over MCP.** Paste this into a local coding assistant, or [choose another client](docs/MCP.md#clients).
+
+> Follow https://github.com/QualiQuery/QualiQuery/blob/main/docs/MCP.md to install QualiQuery for Codex. Preview the changes first. In a new session, list the algorithm and generative AI filing category IDs without looking up a real company.
+
 ![Fictional company report. The algorithm filing has evidence of validity. The AI product matches by name but belongs to another company.](docs/screenshots/report-en.png)
 
 ## Try the offline report
@@ -39,36 +43,26 @@ The installer lacks an Authenticode signature, so Windows may show an unknown pu
 
 ## Connect an AI client
 
-Use Python 3.11 or later. The example previews the Codex configuration before applying it. Replace `codex` with another name from `--list-clients` as needed.
+**For a manual setup**, use a Python 3.11+ virtual environment. The second command previews the configuration and skill paths. The third applies the changes.
 
 ```bash
 python -m pip install "qualiquery[mcp]==0.1.5"
-qualiquery mcp-install --list-clients
 qualiquery mcp-install --client codex --dry-run
 qualiquery mcp-install --client codex
 ```
 
-Start a new session. Try “Check algorithm and generative AI filings for this company. Include the source and observation time. Separate uncertain ownership, partial results and failed checks.” Include the registered Chinese company name.
+Open a new session and ask “Call `quali_institutions` to list the algorithm and generative AI filing category IDs without looking up a company.” Check the tool log for `algorithm` and `genai`. The client starts the stdio process automatically. You can leave the web server off. DeepSeek Harness defaults to `http://127.0.0.1:16182/mcp` and needs the local service running.
 
-| Task | MCP tool |
-| --- | --- |
-| Check a company across applicable categories or a selected subset | `quali_entity` |
-| Run a single agency check | `quali_query` |
-| Check multiple inputs against selected channels | `quali_batch` |
-| Discover agencies, supported inputs and source limitations | `quali_institutions`, `quali_sources` |
+**For a real check**, replace the bracketed text with a registered Chinese company name. The relevant public sources may receive the search term.
+
+> Use QualiQuery to check only algorithm and generative AI filings for [full Chinese company name]. List the registered owner, source and observation time. Separate product-name matches with uncertain ownership, incomplete results and failed checks.
+
+**From the development checkout**, [install the source version](docs/MCP.md#development) and run `qualiquery mcp-doctor --json`. Ask the assistant to call `quali_demo()` and explain why just one fictional record counts as valid. Then preview the scope with `quali_plan`. The five-tool public 0.1.5 release predates both tools and the diagnostic command.
 
 [![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS41IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
 [![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.5%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
 
-These shortcuts require `uv` and configure MCP only. If MCP is already configured, install the [agent skill](.agents/skills/qualiquery/SKILL.md) separately.
-
-```bash
-npx skills add QualiQuery/QualiQuery --skill qualiquery -a codex
-```
-
-[Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery) · [Client configuration, removal and troubleshooting](docs/MCP.md)
-
-Starting with 0.1.5, DeepSeek Harness defaults to `http://127.0.0.1:16182/mcp` and requires the local server to be running. Other clients still default to stdio.
+These buttons require `uv` and configure the public MCP server only. See [setup for nine clients, skills, verification and removal](docs/MCP.md) or the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery).
 
 ## Run locally
 

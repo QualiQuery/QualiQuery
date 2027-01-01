@@ -62,7 +62,7 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(
         description="QualiQuery Windows 便携版（仅本机）",
-        epilog="可用子命令包括 sources、index、mcp、mcp-install。查看索引参数请运行 QualiQuery.exe index --help。",
+        epilog="可用子命令包括 sources、index、mcp、mcp-install、mcp-doctor。查看索引参数请运行 QualiQuery.exe index --help。",
     )
     parser.add_argument("--port", type=int, help="指定本机端口，0 为自动选择")
     parser.add_argument("--no-browser", action="store_true", help="启动后不打开浏览器")

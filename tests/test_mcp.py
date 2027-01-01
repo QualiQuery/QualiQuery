@@ -46,7 +46,7 @@ def test_tools_are_annotated_read_only():
         assert annotations is not None, f"{tool.name} 缺少 annotations"
         assert annotations.read_only_hint is True
         assert annotations.destructive_hint is False
-        assert annotations.open_world_hint is True
+        assert annotations.open_world_hint is (tool.name in {"quali_entity", "quali_query", "quali_batch"})
 
 
 def test_server_json_matches_code():
@@ -156,6 +156,7 @@ async def test_quali_entity_runs_in_process(monkeypatch):
         }
 
     monkeypatch.setattr(entity_mod, "run_entity", fake_run_entity)
+    monkeypatch.delenv("QUALIQUERY_API_URL", raising=False)
     data = _loads(await mcp_server.quali_entity("某公司"))
     _assert_envelope(data, "quali_entity")
     assert data["ok"] is True
@@ -179,10 +180,11 @@ async def test_quali_entity_failure_is_structured(monkeypatch):
         raise RuntimeError("解析失败")
 
     monkeypatch.setattr(entity_mod, "run_entity", boom)
+    monkeypatch.delenv("QUALIQUERY_API_URL", raising=False)
     data = _loads(await mcp_server.quali_entity("x"))
     assert data["ok"] is False
     assert data["error"]["kind"] == "internal"
-    assert "解析失败" in data["error"]["message"]
+    assert "解析失败" not in data["error"]["message"]
 
 
 @pytest.mark.asyncio
