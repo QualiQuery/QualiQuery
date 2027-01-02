@@ -179,9 +179,10 @@ def resolve_data_dir(
     if env_home:
         return _absolute_path(env_home)
     module_path = Path(module_file).expanduser() if module_file is not None else Path(__file__)
-    module_dir = _absolute_path(module_path).parent
+    module_dir = _absolute_path(module_path).parent.resolve()
     checkout = find_source_checkout_root(module_dir)
-    if checkout is not None:
+    # 仓库下的 .venv、冻结程序和解包目录也有 qualiquery 包，不能把它们当成源码。
+    if checkout is not None and module_dir in (checkout / "src" / "qualiquery", checkout / "qualiquery"):
         return checkout
     return user_data_root(home=home, env=env_map) / "mcp-home"
 

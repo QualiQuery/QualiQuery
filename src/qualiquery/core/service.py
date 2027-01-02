@@ -18,6 +18,7 @@ from qualiquery.core.health import record_call
 from qualiquery.core.indexer import index_stats, lookup_index
 from qualiquery.core.institutions import find_source
 from qualiquery.core.normalize import parse_target
+from qualiquery.core.serializers import record_names
 from qualiquery.core.timeutil import iso_now
 from qualiquery.net.factory import make_transport
 from qualiquery.net.transport import TransportError
@@ -53,6 +54,8 @@ def cached_record(raw: dict[str, Any], source_id: str, cached_at: str | None) ->
     """修正过去缓存中误标为源站核验的记录，每次读取都重新比较日期。"""
     item = dict(raw, cached=True, source_id=source_id)
     item["observed_at"] = item.get("observed_at") or cached_at
+    for key, value in record_names(source_id, item.get("category"), item.get("payload")).items():
+        item.setdefault(key, value)
     status = item.get("status")
     basis = item.get("status_basis") or "hit"
     if source_id in {"samr_food", "mct_culture", "vatsc", "mps_beian"}:
@@ -105,6 +108,7 @@ def draft_to_dict(draft: LicenseDraft, source_id: str, *, cached: bool, observed
         "license_no": draft.license_no_raw,
         "license_no_normalized": draft.license_no_normalized,
         "scope": draft.scope,
+        **record_names(source_id, draft.category, draft.payload),
         "status": status,
         "status_basis": basis,
         "issued_at": draft.issued_at,

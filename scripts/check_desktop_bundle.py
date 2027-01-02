@@ -18,6 +18,15 @@ def verify(root: Path, profile: Path) -> None:
     expected = {f"web-dist/{p.relative_to(web).as_posix()}": p for p in web.rglob("*") if p.is_file()}
     if "web-dist/index.html" not in expected or not any(k.endswith(".js") for k in expected):
         raise RuntimeError("Web build missing")
+    runtime = root / "dist/qualiquery-server/qualiquery-runtime"
+    dependencies = {
+        f"qualiquery-runtime/{p.relative_to(runtime).as_posix()}": p
+        for p in runtime.rglob("*") if p.is_file()
+    }
+    if not (runtime / "base_library.zip").is_file() or not any(runtime.glob("python3??.dll")):
+        raise RuntimeError("Desktop Python runtime missing")
+    web_count = len(expected)
+    expected.update(dependencies)
     expected["qualiquery-server.exe"] = desktop / "binaries/qualiquery-server-x86_64-pc-windows-msvc.exe"
     mapped = {}
     for dest, src in re.findall(r'File\s+(?:/a\s+)?"/oname=([^"]+)"\s+"([^"]+)"', script):
@@ -27,17 +36,20 @@ def verify(root: Path, profile: Path) -> None:
         mapped[key] = Path(src)
     if missing := expected.keys() - mapped.keys():
         raise RuntimeError(f"Missing NSIS inputs: {sorted(missing)}")
-    if extra := {key for key in mapped if key.startswith(("web-dist/", "_up_/web-dist/"))} - expected.keys():
-        raise RuntimeError(f"Unexpected Web files: {sorted(extra)}")
+    prefixes = ("web-dist/", "_up_/", "qualiquery-runtime/")
+    if extra := {key for key in mapped if key.startswith(prefixes)} - expected.keys():
+        raise RuntimeError(f"Unexpected bundled files: {sorted(extra)}")
     for key, path in expected.items():
         data = path.read_bytes()
-        if not data or mapped[key].read_bytes() != data or (profile / key).read_bytes() != data:
+        # Python metadata markers such as py.typed and REQUESTED can be empty.
+        marker = key in dependencies and path.name in {"py.typed", "REQUESTED", "__init__.py"}
+        if (not data and not marker) or mapped[key].read_bytes() != data or (profile / key).read_bytes() != data:
             raise RuntimeError(f"Stale or empty bundle input: {key}")
     for exe in (installer, profile / "qualiquery-desktop.exe", profile / "qualiquery-server.exe"):
         with exe.open("rb") as stream:
             if stream.read(2) != b"MZ":
                 raise RuntimeError(f"Invalid Windows executable: {exe.name}")
-    print(f"{installer.name}: {len(expected) - 1} Web files and frozen server match NSIS inputs")
+    print(f"{installer.name}: {web_count} Web files, {len(dependencies)} runtime files and server match NSIS inputs")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,28 @@ from qualiquery.core.normalize import TargetKind, parse_target
 from qualiquery.core.timeutil import iso
 
 
+def record_names(source_id: str | None, category: str | None, payload: Any) -> dict[str, str]:
+    """只按来源明示的字段提取名称。旧缓存可缺少 _path，不能按分隔符反推 scope。"""
+    if source_id != "cac_filing" or not isinstance(payload, dict):
+        return {}
+    from qualiquery.adapters.cac_filing import PATHS
+
+    path = payload.get("_path")
+    fields = {
+        (product, subject) for route, (kind, product, subject) in PATHS.items()
+        if (path is None or path == route) and (category is None or category == kind)
+    }
+    if len(fields) != 1:
+        return {}
+    product, subject = fields.pop()
+    names = {}
+    for key, field in (("subject_name", subject), ("product_name", product)):
+        value = payload.get(field)
+        if isinstance(value, str) and value.strip():
+            names[key] = value.strip()
+    return names
+
+
 def record_to_dict(record: Any) -> dict[str, Any]:
     basis = getattr(record, "status_basis", None) or "hit"
     return {
@@ -17,6 +39,7 @@ def record_to_dict(record: Any) -> dict[str, Any]:
         "license_no": record.license_no_raw,
         "license_no_normalized": record.license_no_normalized,
         "scope": record.scope,
+        **record_names(record.source_id, record.category, record.payload),
         # 旧版数据库中只保留了状态，缺少支撑“有效”的依据，保留原行并保守展示。
         "status": "unknown" if record.status == "valid" and basis == "hit" else record.status,
         "status_basis": basis,

@@ -37,6 +37,7 @@ from qualiquery.core.config import config
 from qualiquery.core.db import dispose_db, init_db
 from qualiquery.core.entity import SOURCE_HOMEPAGES
 from qualiquery.core.institutions import find_channel, find_source, list_institutions
+from qualiquery.core.serializers import record_names
 from qualiquery.core.service import quick_query
 from qualiquery.mcp_examples import GUIDE, demo_report
 
@@ -429,6 +430,8 @@ def _entity_report(
         "license_no_normalized",
         "uscc",
         "scope",
+        "subject_name",
+        "product_name",
         "status",
         "issued_at",
         "expires_at",
@@ -446,14 +449,6 @@ def _entity_report(
         "confidence",
     )
     for channel in report["channels"]:
-        records = []
-        for record in (channel.get("records") or [])[: max_records_per_channel]:
-            if isinstance(record, dict):
-                if "payload" in record:
-                    dropped_payload += 1
-                records.append(
-                    {k: record[k] for k in _KEEP if k in record and record[k] is not None}
-                )
         entry = dict(channel)
         if isinstance(channel.get("error"), dict):
             error = channel["error"]
@@ -474,6 +469,14 @@ def _entity_report(
                 entry["evidence_source"] = "cache"
             elif adapter:
                 entry["evidence_source"] = "live"
+        records = []
+        for record in (entry.get("records") or [])[: max_records_per_channel]:
+            if isinstance(record, dict):
+                if "payload" in record:
+                    dropped_payload += 1
+                records.append(
+                    {k: record[k] for k in _KEEP if k in record and record[k] is not None}
+                )
         entry.setdefault("records_count", len(channel.get("records", [])))
         entry["records"] = records if include_records else []
         if not include_records:
@@ -550,6 +553,14 @@ async def quali_institutions() -> str:
 def _annotate_query(result: dict[str, Any]) -> dict[str, Any]:
     """给 core.service 的错误补一条可执行 hint；顺手避免把验证码大图塞进上下文。"""
     source_id = result.get("source_id")
+    # 旧版远端 API 只有 payload，在裁剪前提取。仅补齐缺失的字段，保留远端已提供的名称。
+    if source_id in (None, "cac_filing") and result.get("records"):
+        result["records"] = [
+            row if "subject_name" in row and "product_name" in row else {
+                **record_names(source_id or row.get("source_id"), row.get("category"), row.get("payload")), **row,
+            }
+            for row in result["records"]
+        ]
     if source_id in SOURCE_HOMEPAGES:
         result.setdefault("source_url", SOURCE_HOMEPAGES[source_id])
     error = result.get("error")

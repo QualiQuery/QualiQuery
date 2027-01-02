@@ -93,6 +93,24 @@ async def test_remote_error_stays_remote_and_private(monkeypatch, response, kind
         assert data["error"]["http_status"] == response.status_code
 
 
+async def test_remote_cac_supports_old_and_new_reports_before_dropping_payload(monkeypatch):
+    records = [
+        {"scope": "旧 · 产品", "payload": {"_path": "bc", "subjectName": "旧", "serviceName": "产品", "raw": "PRIVATE"}},
+        {"scope": "新 · 模型", "subject_name": "新", "product_name": "模型"},
+        {"scope": "仅供 · 展示"},
+        {"subject_name": "现名", "payload": {"_path": "bc", "subjectName": "旧名", "serviceName": "业务"}},
+    ]
+    channel = {"ok": True, "source_id": "cac_filing", "records": records}
+    response = httpx.Response(200, json={"ok": True, "channels": [channel], "summary": {}})
+    remote(monkeypatch, httpx.MockTransport(lambda _: response))
+    text = await mcp.quali_entity("示例")
+    assert "PRIVATE" not in text
+    assert json.loads(text)["channels"][0]["records"] == [
+        {"scope": "旧 · 产品", "subject_name": "旧", "product_name": "产品"}, *records[1:3],
+        {"subject_name": "现名", "product_name": "业务"},
+    ]
+
+
 async def test_remote_deadline_closes_client_and_never_retries_locally(monkeypatch):
     closed = []
 

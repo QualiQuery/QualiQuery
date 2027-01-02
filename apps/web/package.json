@@ -1,7 +1,7 @@
 {
   "name": "qualiquery-web",
   "private": true,
-  "version": "0.1.6",
+  "version": "0.1.7",
   "type": "module",
   "description": "QualiQuery 前端 SPA：资质证照一站式聚合查询",
   "scripts": {

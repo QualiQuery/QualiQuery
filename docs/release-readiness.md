@@ -64,7 +64,7 @@ uv run --no-sync python scripts/report_smoke.py --packaged --demo apps/web/dist-
 
 ```powershell
 cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline --jobs 2
-uv run --no-sync python scripts/mcp_smoke.py --sidecar dist/qualiquery-server.exe
+uv run --no-sync python scripts/mcp_smoke.py --sidecar dist/qualiquery-server/qualiquery-server.exe --check-no-temp
 ```
 
 如需从源码试打本地 NSIS，先激活已安装项目与 desktop、mcp 依赖的虚拟环境，执行 `pwsh -File scripts/desktop-build.ps1 -UnsignedPreview -SkipPythonInstall -Bundles nsis`，再运行 `python scripts/check_desktop_bundle.py --preview`。预览产物独立写到 `dist/desktop-preview`，不生成更新签名。便携版另需 xlsx 依赖，构建步骤见[脚本说明](../scripts/README.md)。

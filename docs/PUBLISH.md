@@ -1,6 +1,6 @@
-# 0.1.6 发布与复验
+# 0.1.7 发布与复验
 
-[发行说明](RELEASE-NOTES-0.1.6.md) · [本地验证](release-readiness.md) · [安装验收](INSTALL-CHECKLIST.md)
+[发行说明](RELEASE-NOTES-0.1.7.md) · [本地验证](release-readiness.md) · [安装验收](INSTALL-CHECKLIST.md)
 
 1. 在发布仓核对版本，运行 CI。执行 `pnpm --dir apps/web build` 和 `pnpm --dir apps/web demo:build`，用 `python scripts/build_wheel.py` 构建包含界面的 wheel。
 2. 运行 `scripts/desktop-build.ps1 -Bundles nsis` 和 `python scripts/check_desktop_bundle.py`。使用原更新密钥签名，按下文检查三个更新清单。便携包另用 `scripts/build_portable.py` 构建。

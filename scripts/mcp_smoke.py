@@ -13,8 +13,10 @@ from threading import Thread
 EXPECTED = {"quali_demo", "quali_plan", "quali_entity", "quali_sources", "quali_institutions", "quali_query", "quali_batch"}
 
 
-def check(command: list[str], home: str, *, legacy: bool = False) -> None:
-    env = dict(os.environ, QUALIQUERY_HOME=home, TEMP=home, TMP=home, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+def check(command: list[str], home: str, *, legacy: bool = False, temp_dir: str | None = None) -> None:
+    temp = temp_dir or home
+    env = dict(os.environ, QUALIQUERY_HOME=home, TEMP=temp, TMP=temp, TMPDIR=temp,
+               PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     for key in ("QUALIQUERY_API_URL", "QUALIQUERY_API_TOKEN"):
         env.pop(key, None)
     with subprocess.Popen(
@@ -125,10 +127,21 @@ def check_ai_contract(send, receive, tools):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sidecar", type=Path)
+    parser.add_argument("--check-no-temp", action="store_true", help="Check frozen startup with unusable TEMP and TMP")
     parser.add_argument("--legacy-015", action="store_true", help="Test the published 0.1.5 installer")
     args = parser.parse_args()
     command = [str(args.sidecar.resolve())] if args.sidecar else [sys.executable, "-m", "qualiquery.main"]
-    # Keep the frozen build's extraction folder on the build volume (see docs/PACKAGING.md).
+    if args.check_no_temp and not args.sidecar:
+        parser.error("--check-no-temp requires --sidecar")
     build_dir = args.sidecar.resolve().parent if args.sidecar else None
     with TemporaryDirectory(prefix="qq-mcp-smoke-", dir=build_dir) as temp:
-        check(command, temp, legacy=args.legacy_015)
+        if args.check_no_temp:
+            # A file cannot host an extraction directory, even on a privileged runner.
+            blocked = Path(temp) / "not-a-directory"
+            blocked.touch()
+            result = subprocess.run(
+                [*command, "version"], cwd=temp, timeout=30, check=True, capture_output=True,
+                env=dict(os.environ, QUALIQUERY_HOME=temp, TEMP=str(blocked), TMP=str(blocked), TMPDIR=str(blocked)),
+            )
+            print("Desktop startup without writable TEMP OK", result.stdout.decode("utf-8").strip())
+        check(command, temp, legacy=args.legacy_015, temp_dir=str(blocked) if args.check_no_temp else temp)

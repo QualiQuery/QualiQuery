@@ -8,6 +8,25 @@ Var QQPreviousDirectory
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; The default NSIS template ignores failed WriteRegStr calls. Never report
+  ; success (or launch via /R) when Windows cannot locate this installation.
+  Push $0
+  ReadRegStr $0 SHCTX "${MANUPRODUCTKEY}" ""
+  StrCmp $0 "$INSTDIR" 0 qq_registration_failed
+  ReadRegStr $0 SHCTX "${UNINSTKEY}" "InstallLocation"
+  StrCmp $0 "$\"$INSTDIR$\"" 0 qq_registration_failed
+  ReadRegStr $0 SHCTX "${UNINSTKEY}" "DisplayVersion"
+  StrCmp $0 "${VERSION}" 0 qq_registration_failed
+  ReadRegStr $0 SHCTX "${UNINSTKEY}" "UninstallString"
+  StrCmp $0 "$\"$INSTDIR\uninstall.exe$\"" 0 qq_registration_failed
+  IfFileExists "$INSTDIR\uninstall.exe" qq_registration_ok
+qq_registration_failed:
+  Pop $0
+  MessageBox MB_OK|MB_ICONSTOP "Windows 未能登记安装信息。请检查当前用户的写入权限后重试。$\r$\nWindows could not register QualiQuery. Check write access for this user and retry." /SD IDOK
+  SetErrorLevel 1
+  Abort
+qq_registration_ok:
+  Pop $0
   StrCmp $QQPreviousDirectory "$INSTDIR" 0 qq_cleanup_done
   IfFileExists "$INSTDIR\_up_\web-dist\index.html" 0 qq_cleanup_done
   Push $0
@@ -133,5 +152,19 @@ Var QQPreviousDirectory
 qq_cleanup_end:
   Pop $0
 qq_cleanup_done:
+  ClearErrors
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  ; Only flag a stale reference to this copy. Never delete a different install.
+  Push $0
+  ReadRegStr $0 SHCTX "${UNINSTKEY}" "UninstallString"
+  StrCmp $0 "$\"$INSTDIR\uninstall.exe$\"" 0 qq_unregistered
+  Pop $0
+  MessageBox MB_OK|MB_ICONSTOP "Windows 未能移除此安装的卸载记录。$\r$\nWindows could not remove the uninstall entry for this installation." /SD IDOK
+  SetErrorLevel 1
+  Abort
+qq_unregistered:
+  Pop $0
   ClearErrors
 !macroend

@@ -477,6 +477,8 @@ def _mark_related(channels: list[dict[str, Any]], query_value: str, *, kind: Tar
                 names.extend(applicants)
             if record.get("entity_name"):
                 names.append(record["entity_name"])
+            if source == "cac_filing" and record.get("subject_name"):
+                names.append(record["subject_name"])
             # Several sources put only a domain, product or patent title in scope.
             if not names and source not in {"cac_filing", "mps_beian", "patent", "cq_credit"}:
                 scope = str(record.get("scope") or "")
@@ -552,10 +554,12 @@ def to_markdown(result: dict[str, Any]) -> str:
             if any("stale" in row or row.get("snapshot_as_of") for row in visible):
                 lines.append("> 观测时间为采集时间。名录截止日仅说明该名录覆盖到哪一天。")
             lines.append("")
-            lines += [
-                "| 编号 | 对象 / 主体 | 状态 | 依据 | 观测时间 | 起始 | 到期 | 备注 |",
-                "| --- | --- | --- | --- | --- | --- | --- | --- |",
-            ]
+            named = channel.get("source_id") == "cac_filing" and any(
+                row.get("subject_name") or row.get("product_name") for row in visible
+            )
+            columns = ["登记主体", "算法 / 产品"] if named else ["对象 / 主体"]
+            headers = ["编号", *columns, "状态", "依据", "观测时间", "起始", "到期", "备注"]
+            lines += ["| " + " | ".join(headers) + " |", "| " + " --- |" * len(headers)]
             for record in visible:
                 payload = record.get("payload")
                 payload = payload if isinstance(payload, dict) else {}
@@ -565,6 +569,13 @@ def to_markdown(result: dict[str, Any]) -> str:
                     or payload.get("patent_type")
                     or ""
                 )
+                scope = _cell(record.get("scope"))
+                if named:
+                    owner = _cell(record.get("subject_name"))
+                    product = _cell(record.get("product_name"))
+                    if not owner and not product and scope:
+                        note = " · ".join(filter(None, (str(note), str(record["scope"]))))
+                    scope = f"{owner or '—'} | {product or '—'}"
                 if record.get("related") is False and note:
                     note = f"主体待核 · {note}"
                 elif record.get("related") is False:
@@ -576,7 +587,7 @@ def to_markdown(result: dict[str, Any]) -> str:
                 lines.append(
                     "| {no} | {scope} | {status} | {basis} | {observed} | {start} | {end} | {note} |".format(
                         no=_cell(record.get("license_no")),
-                        scope=_cell(record.get("scope")),
+                        scope=scope,
                         status=("状态未知" if record.get("status") in {"valid", "revoked", "expired"}
                                 and record.get("status_basis") not in {"source", "expiry"}
                                 else _status_cn(record.get("status"))),

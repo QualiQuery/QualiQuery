@@ -13,6 +13,9 @@ async def test_demo_is_fictional_and_exercises_real_evidence_rules():
     assert data["partial"] and data["summary"]["valid_count"] == 1
     assert data["summary"]["conflicts"][0]["license_no"] == "DEMO-VAT-004"
     assert data["summary"]["possibly_unrelated_count"] == 1
+    algorithm, genai = (ch["records"][0] for ch in data["channels"] if ch["source_id"] == "cac_filing")
+    assert algorithm["subject_name"] == data["query"] and algorithm["product_name"] == "青岚路线推荐"
+    assert genai["subject_name"] != data["query"] and "青岚" in genai["product_name"] and not genai["related"]
     assert data["channels"][-1]["error"]["kind"] == "index_empty"
     assert all(r["fictional"] for ch in data["channels"] for r in ch["records"])
 

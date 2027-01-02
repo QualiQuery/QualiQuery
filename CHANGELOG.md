@@ -2,6 +2,12 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义参考 SemVer。
 
+## [0.1.7](docs/RELEASE-NOTES-0.1.7.md) · 网信办备案分列与 Windows 启动修复
+
+- 网信办记录分别提供登记主体和产品名称。单查、批量和主体报告保留原始范围，避免将产品名称计为主体命中。
+- 修复在仓库内虚拟环境配置 MCP 时的路径判断。同步更新九种客户端接入指南和一键安装链接。
+- 桌面后端改用目录分发，支持独立数据目录和本机浏览器模式。安装及卸载时核对 Windows 登记信息。
+
 ## [0.1.6](docs/RELEASE-NOTES-0.1.6.md) · MCP 快速接入 · 2027-01-01
 
 - AI 客户端可调用 `quali_demo` 离线检查虚构报告，用 `quali_plan` 预览范围、域名解析、来源要求和跳过原因。新增 `quali_audit` 提示模板与 `qualiquery://guide` 证据判读资源。

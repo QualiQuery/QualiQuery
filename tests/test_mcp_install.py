@@ -191,6 +191,12 @@ def test_user_data_root_and_data_dir_resolution(tmp_path):
     assert mcp_install.find_source_checkout_root(repo / "src" / "qualiquery") == repo
     assert mcp_install.resolve_data_dir(None, home=home, env={}, module_file=module_file) == repo
 
+    for package in (repo / ".venv/Lib/site-packages/qualiquery", repo / "dist/qualiquery-runtime/qualiquery"):
+        package.mkdir(parents=True)
+        assert mcp_install.resolve_data_dir(home=home, env={}, module_file=package / "mcp_install.py") == (
+            mcp_install.user_data_root(home=home, env={}) / "mcp-home"
+        )
+
     installed_module = tmp_path / "site-packages" / "qualiquery" / "mcp_install.py"
     installed_module.parent.mkdir(parents=True)
     assert mcp_install.resolve_data_dir(

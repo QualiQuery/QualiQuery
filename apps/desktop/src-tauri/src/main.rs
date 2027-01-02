@@ -58,7 +58,35 @@ impl Default for Behavior {
     }
 }
 
+// 显式指定的目录与 CLI、浏览器模式一致。禁止相对路径随启动目录漂移。
+fn desktop_home(value: Option<std::ffi::OsString>) -> std::io::Result<Option<PathBuf>> {
+    let Some(raw) = value.filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    let path = PathBuf::from(raw);
+    if !path.is_absolute() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "QUALIQUERY_HOME must be an absolute path",
+        ));
+    }
+    Ok(Some(path))
+}
+
+struct DesktopHome(PathBuf);
+
 fn main() {
+    let mut context = tauri::generate_context!();
+    let custom_home = desktop_home(std::env::var_os("QUALIQUERY_HOME"))
+        .expect("Invalid desktop data directory");
+    if custom_home.is_some() {
+        // WebView2 也要在可写目录初始化，早于后端启动。
+        for window in &mut context.config_mut().app.windows {
+            if window.label == MAIN_WINDOW {
+                window.create = false;
+            }
+        }
+    }
     tauri::Builder::default()
         // single-instance 必须第一个注册：它要在创建窗口 / 拉起后端之前就决定「我是老二，退出」。
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
@@ -81,11 +109,34 @@ fn main() {
             update::desktop_update_install,
             update::desktop_update_probe_mirrors,
         ])
-        .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&data_dir)?;
-            // 数据目录里的形态标记：覆盖「从开始菜单 / 双击 exe 启动、没有环境变量可继承」的路径。
-            write_profile_marker(&data_dir)?;
+        .setup(move |app| {
+            let data_dir = if let Some(home) = custom_home {
+                let webview_dir = home.join("webview");
+                std::fs::create_dir_all(&webview_dir).map_err(|e| {
+                    format!("Create WebView directory {}: {e}", webview_dir.display())
+                })?;
+                let config = app
+                    .config()
+                    .app
+                    .windows
+                    .iter()
+                    .find(|w| w.label == MAIN_WINDOW)
+                    .ok_or("Missing main window configuration")?;
+                tauri::WebviewWindowBuilder::from_config(app, config)?
+                    .data_directory(webview_dir)
+                    .build()?;
+                // 共享 CLI 数据目录时仅通过子进程环境选择 desktop，不改写用户的 profile.yml。
+                home
+            } else {
+                let home = app.path().app_data_dir()?;
+                std::fs::create_dir_all(&home).map_err(|e| {
+                    format!("Create desktop data directory {}: {e}", home.display())
+                })?;
+                write_profile_marker(&home)
+                    .map_err(|e| format!("Write desktop profile {}: {e}", home.display()))?;
+                home
+            };
+            app.manage(DesktopHome(data_dir.clone()));
             let web_dist = app.path().resource_dir()?.join("web-dist");
 
             let (mut events, child) = app
@@ -98,7 +149,8 @@ fn main() {
                 .env("QUALIQUERY_PROFILE", "desktop")
                 .set_process_group(true)
                 .kill_on_drop(true)
-                .spawn()?;
+                .spawn()
+                .map_err(|e| format!("Start QualiQuery server: {e}"))?;
 
             tauri::async_runtime::spawn(async move {
                 while let Some(event) = events.recv().await {
@@ -137,7 +189,7 @@ fn main() {
             }
             _ => {}
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running QualiQuery");
 }
 
@@ -208,9 +260,7 @@ fn copy_local_url(app: &AppHandle) {
 }
 
 fn open_logs(app: &AppHandle) {
-    let Ok(data_dir) = app.path().app_data_dir() else {
-        return;
-    };
+    let data_dir = app.state::<DesktopHome>().0.clone();
     // 后端的 log.dir 默认是相对 `QUALIQUERY_HOME` 的 `logs`
     let dir = data_dir.join("logs");
     if !dir.is_dir() {
@@ -355,5 +405,22 @@ fn parse_bool(raw: &str, fallback: bool) -> bool {
         "true" | "yes" | "on" | "1" => true,
         "false" | "no" | "off" | "0" => false,
         _ => fallback,
+    }
+}
+
+#[cfg(test)]
+mod desktop_home_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_desktop_home_must_be_absolute() {
+        assert!(desktop_home(None).unwrap().is_none());
+        assert!(desktop_home(Some("".into())).unwrap().is_none());
+        assert!(desktop_home(Some("relative".into())).is_err());
+        let path = std::env::temp_dir().join("QualiQuery 本机");
+        assert_eq!(
+            desktop_home(Some(path.clone().into_os_string())).unwrap(),
+            Some(path)
+        );
     }
 }

@@ -2,28 +2,28 @@
 
 想先试一次，请把下面这句话交给能在本机执行命令的 AI 助手。把 Codex 换成你的客户端即可。
 
-> 请在 Python 3.11+ 虚拟环境中安装 `qualiquery[mcp]==0.1.6`，只为 Codex 接入 QualiQuery。先用 `qualiquery mcp-install --client codex --dry-run` 展示改动，再应用配置。重开会话后调用 `quali_institutions`，告诉我算法和生成式 AI 备案的类别 ID。不要查询真实企业。
+> 请在 Python 3.11+ 虚拟环境中安装 `qualiquery[mcp]==0.1.7`，只为 Codex 接入 QualiQuery。先用 `qualiquery mcp-install --client codex --dry-run` 展示改动，再应用配置。重开会话后调用 `quali_institutions`，告诉我算法和生成式 AI 备案的类别 ID。不要查询真实企业。
 
 | 目标 | 入口 | 验证方式 |
 | --- | --- | --- |
-| 安装 0.1.6 | [安装并验证](#stable) | 7 个工具，目录里有 `algorithm` 和 `genai` |
+| 安装 0.1.7 | [安装并验证](#stable) | 7 个工具，目录里有 `algorithm` 和 `genai` |
 | 体验新工具 | [离线自检、演示和规划](#development) | 7 个工具，虚构示例中仅 1 条计入有效 |
 | 已经装好 MCP | [使用 Skill](#skill) · [工具参数](#tools) · [判读结果](#evidence) | 检查归属、状态依据和缺口 |
 | 配置或卸载 | [各客户端](#clients) · [DeepSeek Harness](#dsh) · [手动配置](#manual) · [排错和卸载](#help) | 核对启动程序、数据目录和连接方式 |
 
 <a id="stable"></a>
-## 安装 0.1.6
+## 安装 0.1.7
 
 只想试用时，装有 uv 的电脑可以直接运行下面的命令。首次启动会下载依赖。这一步不会修改客户端配置。
 
 ```bash
-uvx --from "qualiquery[mcp]==0.1.6" qualiquery mcp-doctor --json
+uvx --from "qualiquery[mcp]==0.1.7" qualiquery mcp-doctor --json
 ```
 
 要长期接入并安装 Skill，请在独立的 Python 3.11+ 环境中执行。先安装、列出客户端并运行离线自检，再预览配置和 Skill 路径。最后一行应用变更。
 
 ```bash
-python -m pip install "qualiquery[mcp]==0.1.6"
+python -m pip install "qualiquery[mcp]==0.1.7"
 qualiquery mcp-install --list-clients
 qualiquery mcp-doctor --json
 qualiquery mcp-install --client codex --dry-run
@@ -34,12 +34,12 @@ qualiquery mcp-install --client codex
 
 默认 **stdio** 由客户端按需拉起 `qualiquery mcp`，主体聚合在本机执行，无需另开 `qualiquery serve`。DeepSeek Harness 默认使用[本机 HTTP 连接器](#dsh)，需要持续运行服务。真实查询可能将检索词发送给相应来源并在本地写入缓存和历史。工具声明的只读属性针对外部数据。
 
-[PyPI 0.1.6](https://pypi.org/project/qualiquery/0.1.6/) · [官方 MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery) · [更新日志](../CHANGELOG.md)
+[PyPI 0.1.7](https://pypi.org/project/qualiquery/0.1.7/) · [官方 MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.QualiQuery%2Fqualiquery) · [更新日志](../CHANGELOG.md)
 
 <a id="development"></a>
 ## 离线自检、演示和查询预览
 
-已安装 0.1.6 的用户可以直接开始自检。若希望从源码运行，先在源码目录用新的 Python 3.11+ 虚拟环境执行下列命令。仅用 stdio 无需构建前端。
+已安装 0.1.7 的用户可以直接开始自检。若希望从源码运行，先在源码目录用新的 Python 3.11+ 虚拟环境执行下列命令。仅用 stdio 无需构建前端。
 
 ```bash
 python -m pip install -e ".[mcp]"
@@ -153,15 +153,15 @@ npx skills add QualiQuery/QualiQuery --skill qualiquery -a codex
 <a id="manual"></a>
 ## 手动连接
 
-[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS42IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
-[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.6%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add%20MCP-blue?style=flat-square)](https://cursor.com/en/install-mcp?name=qualiquery&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJxdWFsaXF1ZXJ5W21jcF09PTAuMS43IiwicXVhbGlxdWVyeSIsIm1jcCJdfQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-007ACC?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522qualiquery%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522qualiquery%255Bmcp%255D%253D%253D0.1.7%2522%252C%2522qualiquery%2522%252C%2522mcp%2522%255D%257D)
 
-按钮需要本机 `uv`，配置的是 `uvx --from "qualiquery[mcp]==0.1.6" qualiquery mcp`。只配置 MCP，首次启动可能需要下载依赖。可对照 [Cursor 官方配置示例](https://cursor.com/guides/coding-agent-mcp)和 [VS Code 安装链接](https://code.visualstudio.com/api/extension-guides/ai/mcp)。若浏览器未能调起客户端，使用上文的 `mcp-install` 或按下方格式配置。
+按钮需要本机 `uv`，配置的是 `uvx --from "qualiquery[mcp]==0.1.7" qualiquery mcp`。只配置 MCP，首次启动可能需要下载依赖。可对照 [Cursor 官方配置示例](https://cursor.com/guides/coding-agent-mcp)和 [VS Code 安装链接](https://code.visualstudio.com/api/extension-guides/ai/mcp)。若浏览器未能调起客户端，使用上文的 `mcp-install` 或按下方格式配置。
 
 **Codex** 可在终端使用下列命令。执行后用 `codex mcp list` 核对条目。
 
 ```bash
-codex mcp add qualiquery -- uvx --from "qualiquery[mcp]==0.1.6" qualiquery mcp
+codex mcp add qualiquery -- uvx --from "qualiquery[mcp]==0.1.7" qualiquery mcp
 ```
 
 **Cursor 或 Claude Code** 可将以下内容合并进现有 MCP 配置，保留其它服务器。
@@ -171,7 +171,7 @@ codex mcp add qualiquery -- uvx --from "qualiquery[mcp]==0.1.6" qualiquery mcp
   "mcpServers": {
     "qualiquery": {
       "command": "uvx",
-      "args": ["--from", "qualiquery[mcp]==0.1.6", "qualiquery", "mcp"]
+      "args": ["--from", "qualiquery[mcp]==0.1.7", "qualiquery", "mcp"]
     }
   }
 }
@@ -193,17 +193,18 @@ VS Code 的 portable 配置也用 `mcpServers`。若直接编辑 `.vscode/mcp.js
 | `quali_plan` | `value` 必填。`kind` 和 `categories` 可选。离线预览任务和下一次调用参数。 |
 
 - 查询全范围时省略 `categories`，不要传空数组。可用 `kind` 包括 `entity_name`、`domain`、`uscc`。主体查询默认每个口径最多展示 20 条。真实查询默认使用缓存，仅在确需重查时使用 `mode="force_refresh"`。
-- 0.1.6 `quali_query` 的 ICP 备案（黑名单除外）、网信办和本地索引支持分页。页码 `page_num` 从 1 到 10000，`page_size` 从 1 到 50，省略时沿用来源默认值。其他口径请省略这两个参数。
-- 0.1.6 `quali_query` 和 `quali_batch` 默认 `include_payload=false`。需复核原始业务字段时才设为 `true`，分享前先核对内容。
-- 0.1.6 能通过 `prompts/list` 发现 `quali_audit`，用 `prompts/get` 传入 `value` 获取核验提示。通过 `resources/read` 读取 `qualiquery://guide`。提示模板和资源不计入工具数，客户端不展示这些入口时仍可直接调用工具。
+- 0.1.7 `quali_query` 的 ICP 备案（黑名单除外）、网信办和本地索引支持分页。页码 `page_num` 从 1 到 10000，`page_size` 从 1 到 50，省略时沿用来源默认值。其他口径请省略这两个参数。
+- 0.1.7 `quali_query` 和 `quali_batch` 默认 `include_payload=false`。需复核原始业务字段时才设为 `true`，分享前先核对内容。
+- 0.1.7 能通过 `prompts/list` 发现 `quali_audit`，用 `prompts/get` 传入 `value` 获取核验提示。通过 `resources/read` 读取 `qualiquery://guide`。提示模板和资源不计入工具数，客户端不展示这些入口时仍可直接调用工具。
 
 <a id="evidence"></a>
 ## 判读结果
 
-0.1.6 在 MCP `structuredContent` 和文本中返回同一份数据，解析其中一份即可。业务失败标记为 `isError=true`。兼容旧版时可解析 `content` 中的 JSON 文本。
+0.1.7 在 MCP `structuredContent` 和文本中返回同一份数据，解析其中一份即可。业务失败标记为 `isError=true`。兼容旧版时可解析 `content` 中的 JSON 文本。
 
 1. **先看完成度。** 顶层 `ok=true` 表示工具调用完成。`outcome=all_failed` 或 `no_applicable_channels` 都意味着没有取得有效观测。逐项检查 `channels[].ok`、`error.kind`、`partial`、`skipped`、`pagination` 和 `truncated`。将未命中、索引为空、查询失败、未查询及未取全分开列出。
 2. **确认主体。** `related=false` 单列待核。产品或名称相似不足以确认归属。域名主办单位解析有歧义时，请改用企业全称。
+   网信办记录若提供 `subject_name` 和 `product_name`，请分别读取登记主体和算法、模型或服务名称。两者可能各自包含分隔符。旧版或源站缺字段时，保留 `scope` 原文，不据此拆分或推断主体。
 3. **核对状态。** 只有主体匹配、无冲突、`status=valid`，且 `status_basis` 为 `source` 或 `expiry` 时才可计为已核验有效。`hit` 仅说明有记录。`summary.conflicts` 中的同证号矛盾状态需复核。
 4. **给出依据。** 引用证号、来源、观测时间及名录截止日（如有）。缓存时间和查询时间可能不同。结果未覆盖的地区、时段和环境见[能力矩阵](CAPABILITY.md)。查不到不能证明没有资质。
 
@@ -213,7 +214,7 @@ VS Code 的 portable 配置也用 `mcpServers`。若直接编辑 `.vscode/mcp.js
 | 现象 | 处理 |
 | --- | --- |
 | 自检通过，客户端没有工具 | 查看 `--dry-run --json` 中的配置路径，确认客户端使用同一环境，重启客户端。工具名可能有 `mcp__qualiquery__` 前缀。 |
-| 只有五个工具或提示找不到 `mcp-doctor` | 用 `qualiquery version` 核对启动程序。0.1.5 使用上文的目录查询自检。要试新工具，请升级到 0.1.6 并重新配置客户端。 |
+| 只有五个工具或提示找不到 `mcp-doctor` | 用 `qualiquery version` 核对启动程序。0.1.5 使用上文的目录查询自检。要试新工具，请升级到 0.1.7 并重新配置客户端。 |
 | HTTP 连接失败 | 检查本机服务是否运行、端口是否被占用，确认连接器 URL 与「设置 → MCP」一致。 |
 | `index_empty` | 确认使用同一数据目录。需要时在该环境执行 `qualiquery index --source nrta_radio_tv` 等命令联网刷新对应索引。广电名录需要 `xlsx` 可选依赖。 |
 | 需人工验证码或浏览器 | 停止自动重试，查看 `quali_sources`。实时增值电信许可需要人工操作，浏览器通道依赖环境。 |

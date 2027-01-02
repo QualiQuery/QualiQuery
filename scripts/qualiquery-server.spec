@@ -146,12 +146,13 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    [] if portable else a.binaries,
-    [] if portable else a.datas,
     [],
     name="QualiQuery" if portable else "qualiquery-server",
     icon=str(ROOT / "apps" / "desktop" / "src-tauri" / "icons" / "icon.ico"),
-    exclude_binaries=portable,
+    # Install dependencies once. A one-file bootloader must unpack into TEMP
+    # before any Python startup or error handling can run.
+    exclude_binaries=True,
+    contents_directory="_internal" if portable else "qualiquery-runtime",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -166,5 +167,7 @@ exe = EXE(
     entitlements_file=None,
 )
 
-if portable:
-    coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="QualiQuery")
+coll = COLLECT(
+    exe, a.binaries, a.datas, strip=False, upx=False,
+    name="QualiQuery" if portable else "qualiquery-server",
+)

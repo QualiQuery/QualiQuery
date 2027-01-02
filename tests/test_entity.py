@@ -158,6 +158,57 @@ async def test_plan_dedupes_same_source_and_params():
     assert len(keys) == len(set(keys))
 
 
+def test_cac_markdown_separates_names_escapes_cells_and_keeps_legacy_scope_in_notes():
+    rows = [
+        {"license_no": "A", "subject_name": "甲|乙\n<公司>", "product_name": "推荐&`检索`\r\n|模型",
+         "scope": "不重复展示"},
+        {"license_no": "B", "subject_name": "仅主体"},
+        {"license_no": "C", "product_name": "仅产品", "related": False},
+        {"license_no": "D", "scope": "旧|名称 · <项目>", "payload": {"item": "旧说明"}, "related": False},
+    ]
+    channel = {"institution": "网信办", "channel": "算法", "source_id": "cac_filing", "ok": True, "records": rows}
+    md = to_markdown({"query": "示例", "channels": [channel]})
+    table = [line for line in md.splitlines() if line.startswith("|")]
+    assert len(table) == 6 and all(line.count("|") == 10 for line in table)
+    assert table[0].startswith("| 编号 | 登记主体 | 算法 / 产品 | 状态 |")
+    assert table[1].count("---") == 9
+    assert table[2].startswith("| A | 甲／乙 &lt;公司&gt; | 推荐&amp;｀检索｀ ／模型 |")
+    assert "不重复展示" not in md
+    assert table[3].startswith("| B | 仅主体 | — |")
+    assert table[4].startswith("| C | — | 仅产品 |") and table[4].endswith("| 主体待核 |")
+    assert table[5].startswith("| D | — | — |")
+    assert table[5].endswith("| 主体待核 · 旧说明 · 旧／名称 · &lt;项目&gt; |")
+
+
+@pytest.mark.parametrize("source", ["cac_filing", "miit_icp"])
+def test_markdown_keeps_original_scope_column_without_cac_names(source):
+    row = {"license_no": "A", "scope": "旧名称 · 服务"}
+    if source != "cac_filing":
+        row.update(subject_name="其他主体", product_name="其他产品")
+    channel = {"institution": "示例", "channel": "备案", "source_id": source, "ok": True, "records": [row]}
+    md = to_markdown({"query": "示例", "channels": [channel]})
+    assert "| 编号 | 对象 / 主体 | 状态 |" in md
+    assert "| A | 旧名称 · 服务 |" in md and "算法 / 产品" not in md
+
+
+def test_cac_matches_only_the_declared_subject_even_without_payload():
+    company = "青岚科技有限公司"
+    rows = [
+        {"subject_name": company, "product_name": "路线推荐"},
+        {"subject_name": "其他公司", "product_name": company},
+        {"product_name": company, "scope": company},
+        {"subject_name": company, "payload": {"subjectName": "冲突主体"}},
+    ]
+    for index, row in enumerate(rows):
+        row.update(license_no=f"A{index}", category="algorithm", status="valid", status_basis="source")
+    channels = [{"source_id": "cac_filing", "ok": True, "records": rows}]
+    entity_mod._mark_related(channels, company)
+    assert [(r["related"], r["match_kind"]) for r in rows] == [(True, "exact_name")] + [(False, "unconfirmed")] * 3
+    summary = entity_mod._summary(channels)
+    assert summary["valid_count"] == summary["confirmed_records"] == 1
+    assert summary["possibly_unrelated_count"] == 3
+
+
 def test_to_markdown_handles_empty_channels():
     md = to_markdown(
         {

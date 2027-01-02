@@ -33,6 +33,16 @@ if ($authenticode) {
   $signTool = (Get-Command signtool.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
   if ($SkipPythonBuild) { Assert-AuthenticodeSignature $bundledSidecar $AuthenticodeThumbprint }
 }
+$sidecar = Join-Path $root 'dist\qualiquery-server\qualiquery-server.exe'
+$runtime = Join-Path $root 'dist\qualiquery-server\qualiquery-runtime'
+if ($SkipPythonBuild) {
+  if (!(Test-Path -LiteralPath $sidecar -PathType Leaf) -or
+      !(Test-Path -LiteralPath $bundledSidecar -PathType Leaf) -or
+      !(Test-Path -LiteralPath (Join-Path $runtime 'base_library.zip') -PathType Leaf) -or
+      (Get-FileHash -LiteralPath $sidecar).Hash -ne (Get-FileHash -LiteralPath $bundledSidecar).Hash) {
+    throw 'Missing or mismatched desktop runtime and sidecar. Rebuild without -SkipPythonBuild.'
+  }
+}
 function Need([string]$name) {
   $command = Get-Command $name -ErrorAction SilentlyContinue
   if (-not $command) { throw "Missing $name. Install stable Rust, Node.js and pnpm first." }
@@ -83,10 +93,11 @@ if (-not $SkipPythonBuild) {
   if ($LASTEXITCODE -ne 0) { throw 'Failed to build the Python sidecar.' }
   $bin = Join-Path $desktop 'src-tauri\binaries'
   New-Item -ItemType Directory -Force -Path $bin | Out-Null
-  $sidecar = Join-Path $root 'dist\qualiquery-server.exe'
-  # Check the frozen sidecar in isolation using the MCP stdio handshake and read-only tool list.
-  & $python (Join-Path $root 'scripts\mcp_smoke.py') --sidecar $sidecar
-  if ($LASTEXITCODE -ne 0) { throw 'The frozen sidecar failed the MCP handshake or tool list check.' }
+}
+# Test reused builds too. A single-file bootloader cannot run without a writable TEMP.
+& $python (Join-Path $root 'scripts\mcp_smoke.py') --sidecar $sidecar --check-no-temp
+if ($LASTEXITCODE -ne 0) { throw 'The frozen sidecar failed its startup or MCP check.' }
+if (-not $SkipPythonBuild) {
   if ($authenticode) {
     & $signTool sign /sha1 $AuthenticodeThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $sidecar
     if ($LASTEXITCODE -ne 0) { throw 'SignTool failed to sign and timestamp the sidecar.' }

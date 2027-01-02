@@ -104,6 +104,9 @@ function Assert-Installation {
     if ($Version -ne '0.1.4') {
         $arguments = '"{0}" --sidecar "{1}"' -f $mcpCheck, $sidecar
         if ($Version -eq '0.1.5') { $arguments += ' --legacy-015' }
+        if (Test-Path -LiteralPath (Join-Path $Directory 'qualiquery-runtime') -PathType Container) {
+            $arguments += ' --check-no-temp'
+        }
         $result = Invoke-TestProcess $python $arguments 330
         if ($result -notmatch 'MCP OK') { throw "Installed sidecar did not pass MCP checks. $result" }
         Write-Host $result

@@ -168,6 +168,74 @@ async def test_job_writes_page_for_quick_and_reads_it_back(offline, monkeypatch)
     assert len(offline.calls) == 1
 
 
+async def test_cac_names_survive_api_cache_and_mcp_projections(offline, monkeypatch):
+    from qualiquery import mcp_server as mcp
+    from qualiquery.api import routes_entity, routes_quick
+
+    monkeypatch.delenv("QUALIQUERY_API_URL", raising=False)
+    monkeypatch.setattr(config.history, "save_query_history", False)
+    owner = "甲 · 乙科技有限公司"
+    fields = {"alg-ngs": "algName", "alg-gs": "algName", "bc": "serviceName", "llm": "modelName", "llmr": "modelName"}
+    for path, field in fields.items():
+        row = {"recordNo": path, "subjectName": owner, field: f"{path} · 产品", "status": "PASS"}
+        offline.responses[path] = {"dataList": [row], "totalSum": 1}
+
+    def check(record, *, full):
+        path = record["license_no"]
+        assert record["subject_name"] == owner
+        assert record["product_name"] == f"{path} · 产品"
+        assert record["scope"] == f"{owner} · {path} · 产品"
+        assert ("payload" in record) is full
+        if full:
+            assert record["payload"][fields[path]] == record["product_name"]
+
+    categories = ["algorithm", "deep_synthesis", "blockchain", "genai"]
+    api = await routes_entity.post_entity(routes_entity.EntityRequest(value=owner, categories=categories))
+    rows = [row for channel in api["channels"] for row in channel["records"]]
+    assert {row["license_no"] for row in rows} == set(fields)
+    for row in rows:
+        check(row, full=True)
+    quick = await routes_quick.quick("cac", "algorithm", routes_quick.QuickRequest(value=owner))
+    assert quick["cached"]
+    check(quick["records"][0], full=True)
+
+    for full in (False, True):
+        single = json.loads(await mcp.quali_query(owner, "cac", "algorithm", include_payload=full))
+        check(single["records"][0], full=full)
+        batch = json.loads(await mcp.quali_batch([owner], ["cac/genai"], include_payload=full))
+        records = batch["matrix"][0]["cells"][0]["records"]
+        assert len(records) == 2
+        for row in records:
+            check(row, full=full)
+
+    detail = json.loads(await mcp.quali_entity(owner, categories=categories))
+    rows = [row for channel in detail["channels"] for row in channel["records"]]
+    assert len(rows) == 5 and len(offline.calls) == 5
+    for row in rows:
+        check(row, full=False)
+        assert row["related"] and row["match_kind"] == "exact_name"
+
+
+def test_legacy_cac_names_are_recovered_only_from_explicit_fields():
+    old = {"category": "algorithm", "scope": "甲 · 乙", "payload": {"subjectName": " 甲 ", "algName": "乙"}}
+    result = cached_record(old, "cac_filing", None)
+    assert (result["subject_name"], result["product_name"], result["scope"]) == ("甲", "乙", "甲 · 乙")
+    assert "subject_name" not in old and "product_name" not in old
+    partial = cached_record({**old, "subject_name": "现名"}, "cac_filing", None)
+    assert (partial["subject_name"], partial["product_name"]) == ("现名", "乙")
+    for payload in (None, {}, "甲 · 乙", {"subjectName": ["甲"], "algName": " "}, {"_path": "llm", "algName": "乙"}):
+        result = cached_record({**old, "payload": payload}, "cac_filing", None)
+        assert "subject_name" not in result and "product_name" not in result
+    result = cached_record({**old, "payload": {"subjectName": "甲", "modelName": "乙"}}, "cac_filing", None)
+    assert result["subject_name"] == "甲" and "product_name" not in result
+    product = cached_record({**old, "payload": {"algName": "甲"}}, "cac_filing", None)
+    assert product["product_name"] == "甲" and "subject_name" not in product
+    entity._mark_related([{"source_id": "cac_filing", "records": [product]}], "甲")
+    assert not product["related"]
+    unrelated = cached_record(old, "miit_icp", None)
+    assert "subject_name" not in unrelated and "product_name" not in unrelated
+
+
 async def test_cac_coalesces_only_identical_active_pages(offline):
     adapter = CacFilingAdapter()
     offline.responses = {p: {"dataList": [], "totalSum": 0} for p in PATHS}

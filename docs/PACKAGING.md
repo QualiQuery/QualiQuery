@@ -2,6 +2,12 @@
 
 0.1.6 安装包为 31,688,545 字节（30.22 MiB）。[签名和校验和](CODE-SIGNING.md) · [安装验收](INSTALL-CHECKLIST.md) · [发布流程](PUBLISH.md)
 
+## 当前源码的桌面后端
+
+0.1.6 使用单文件后端。0.1.7 起改用 PyInstaller 目录模式，解决引导程序在系统临时目录不可写时无法启动的问题。构建目录为 `dist/qualiquery-server/`。分发时要保留 `qualiquery-server.exe` 旁的 `qualiquery-runtime/` 和 `web-dist/`。便携版仍使用 `_internal/`。
+
+在仓库根目录运行 `pwsh -File scripts/desktop-build.ps1 -UnsignedPreview -Bundles nsis`。构建会在无效 TEMP、TMP 和 TMPDIR 下检查版本及 MCP 调用。随后运行 `python scripts/check_desktop_bundle.py --preview`，核对 NSIS 安装脚本、前端文件、运行库与后端程序。以下历史命令中的单文件路径只适用于旧版。
+
 ## 历史体积记录
 
 > 目标：把 Windows 一键安装包从 **44.6 MiB 压到 ≤30 MB**，且功能与测试不回退。

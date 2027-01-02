@@ -1,5 +1,12 @@
 # Windows 安装验收
 
+## 当前源码的额外验收
+
+- [ ] 在包含空格和中文的目录安装。确认退出码为 0，且当前用户的 `Software\Microsoft\Windows\CurrentVersion\Uninstall\QualiQuery` 中版本号、安装路径和卸载命令均指向新安装。无法登记时应提示失败，静默模式返回非零值。
+- [ ] 完全退出已有实例，用可写的绝对路径设置 `QUALIQUERY_HOME`。预先放入 `profile.yml`，确认启动后此文件保持原样，`/api/config` 的 `profile` 为 `desktop`，WebView2 在指定目录的 `webview` 下创建数据。
+- [ ] 在全新会话中取消自定义目录，确认默认配置目录和 WebView2 均可用。打开 `/demo`，执行查询，退出后再启动，确认历史可读。
+- [ ] 保留数据卸载，核对进程退出、端口释放、程序文件和对应卸载项消失。重装后检查历史，确认其他 MCP 客户端的配置和数据仍可使用。
+
 ## 0.1.6
 
 本版安装器为 `QualiQuery_0.1.6_x64-setup.exe`，共 31,688,545 字节。[托管 Windows 测试](https://github.com/QualiQuery/QualiQuery/actions/runs/53110009773)覆盖 NSIS 全新安装、从 0.1.4 原地升级、旧网页资源清理、已安装 MCP 和卸载。MSI 仅核对了文件哈希与构建来源。交互界面、SmartScreen 和实际重启仍需在独立系统确认。

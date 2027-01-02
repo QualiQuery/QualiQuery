@@ -8,6 +8,7 @@ GUIDE = """# QualiQuery 核验指南
 只查一个口径用 quali_query，多主体用 quali_batch。用 quali_institutions 获取可用 ID，
 用 quali_sources 查看覆盖范围。真实查询可能向所选来源发送主体信息并在本地留下查询记录。
 
+网信办记录优先读取 subject_name（登记主体）和 product_name（算法或产品）。不要从 scope 拆分或推断主体。
 仅在主体匹配、无冲突、status=valid 且 status_basis 为 source 或 expiry 时报告已核验有效。
 hit 只说明命中，related=false 单列待核。引用证号、来源、观测时间和名录截止日（如有）。
 分别说明未命中、失败、跳过、未取全、过期快照和输出截断。查不到不能证明没有资质。
@@ -33,6 +34,9 @@ def demo_report() -> dict:
             "status": status, "status_basis": basis, "related": related, "observed_at": observed,
             "source_id": source,
         }
+        if source == "cac_filing":
+            product = "青岚路线推荐" if category == "algorithm" else "青岚问答"
+            record.update(subject_name=scope, product_name=product, scope=f"{scope} · {product}")
         channels.append({
             "institution_id": institution, "institution": institution, "channel_id": channel, "channel": channel,
             "source_id": source, "source": "虚构示例", "ok": True, "outcome": "hit",
