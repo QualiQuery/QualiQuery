@@ -2,7 +2,7 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号语义参考 SemVer。
 
-## [0.1.7](docs/RELEASE-NOTES-0.1.7.md) · 网信办备案分列与 Windows 启动修复
+## [0.1.7](docs/RELEASE-NOTES-0.1.7.md) · 网信办备案分列与 Windows 启动修复 · 2027-01-02
 
 - 网信办记录分别提供登记主体和产品名称。单查、批量和主体报告保留原始范围，避免将产品名称计为主体命中。
 - 修复在仓库内虚拟环境配置 MCP 时的路径判断。同步更新九种客户端接入指南和一键安装链接。

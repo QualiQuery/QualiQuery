@@ -7,6 +7,7 @@ import tomllib
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import pytest
 import yaml
 
 from qualiquery import __version__
@@ -82,8 +83,8 @@ def test_release_checksum_reference_and_workflow():
     assert signing["with"]["predicate-type"] in guide
 
 
-def test_published_016_files_and_download_links():
-    version = "0.1.6"
+@pytest.mark.parametrize("version", ["0.1.6", "0.1.7"])
+def test_published_files_and_download_links(version):
     rows = (ROOT / f"docs/releases/v{version}.sha256").read_text(encoding="ascii").splitlines()
     assert len(rows) == 13
     assert all(re.fullmatch(r"[a-f0-9]{64}  [A-Za-z0-9][A-Za-z0-9_.-]+", row) for row in rows)

@@ -1,5 +1,9 @@
 # Windows 安装验收
 
+## 0.1.7
+
+[托管 Windows 验收](https://github.com/QualiQuery/QualiQuery/actions/runs/53256324436)通过全新安装、从 0.1.4 升级、保留无关文件、已安装的 MCP 调用与卸载。此结果对应 NSIS 安装器，未覆盖 MSI 交互安装、SmartScreen 或重启。测试机在一次性环境中选择清理数据。保留数据卸载仍需按下方清单另测。
+
 ## 当前源码的额外验收
 
 - [ ] 在包含空格和中文的目录安装。确认退出码为 0，且当前用户的 `Software\Microsoft\Windows\CurrentVersion\Uninstall\QualiQuery` 中版本号、安装路径和卸载命令均指向新安装。无法登记时应提示失败，静默模式返回非零值。

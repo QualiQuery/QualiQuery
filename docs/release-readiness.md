@@ -1,5 +1,14 @@
 # 发行验收记录
 
+## 0.1.7 发布复核
+
+[发行说明](RELEASE-NOTES-0.1.7.md) · [13 个附件](releases/v0.1.7.sha256) · [验签](CODE-SIGNING.md) · [安装记录](INSTALL-CHECKLIST.md)
+
+- 标签 `v0.1.7` 指向 `1bcfa5066f750046ccbe5ffaefc8ed7e585d05f4`。[CI](https://github.com/QualiQuery/QualiQuery/actions/runs/53256273262)、[Windows 构建与安装](https://github.com/QualiQuery/QualiQuery/actions/runs/53256324436)和 [MCP Registry 发布](https://github.com/QualiQuery/QualiQuery/actions/runs/53257783210)均通过。发布前本地 Python 3.11 和 3.12 各通过 647 项，Rust 通过 5 项。补充本版下载清单测试后，两套 Python 环境各通过 648 项。
+- [PyPI wheel](https://pypi.org/project/qualiquery/0.1.7/) 与 CI 构建产物的 SHA256 一致。已核对 GitHub 附件哈希、两份 Sigstore 构建证明、Tauri 更新签名及三份更新清单。Windows 尚无 Authenticode 发布者签名。
+- Windows 安装版和 uv 工具的 `mcp-doctor --json` 均返回 0.1.7、7 个工具、9 个部门、16 个类别、12 个来源。新建 Codex 临时会话，调用 `quali_institutions`、`quali_demo` 和 `quali_plan`，核对虚构记录中独立的主体与产品字段，以及算法备案计划的目标 `cac/algorithm`。该流程只验证离线接入。
+- 本机从开发预览版升级后，手动移出与旧预览版逐字节相同的 146 个残留文件。除卸载程序外，安装目录的 284 个文件与 MSI 文件表中的路径和大小一致。用独立数据目录验证 `--browser manual`、健康检查、首页、演示页和退出后的端口释放。未实测 MSI 安装卸载或正式版原生窗口交互。
+
 ## 0.1.6 发布复核
 
 [发行说明](RELEASE-NOTES-0.1.6.md) · [13 个附件](releases/v0.1.6.sha256) · [验签](CODE-SIGNING.md) · [安装记录](INSTALL-CHECKLIST.md)

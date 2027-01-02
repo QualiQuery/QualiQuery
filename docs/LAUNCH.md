@@ -1,6 +1,6 @@
 # 发布与对外说明清单
 
-**公开版 0.1.6** 的下载、校验和、PyPI 与 MCP Registry 信息以[发行说明](RELEASE-NOTES-0.1.6.md)为准。每次发布前先完成[验收记录](release-readiness.md)，再更新公开入口。
+**公开版 0.1.7** 的下载、校验和、PyPI 与 MCP Registry 信息以[发行说明](RELEASE-NOTES-0.1.7.md)为准。每次发布前先完成[验收记录](release-readiness.md)，再更新公开入口。
 
 ## 首页与演示
 
@@ -13,7 +13,7 @@
 - [ ] 预览图保留结果依据与失败项。虚构示例保留演示标识，真实截图标明版本、日期和缓存状态。移除敏感信息。
 - [ ] 仓库简介和 Topics 使用实际支持的关键词，如 `china`、`government-data`、`mcp`、`fastapi`。Website 仅指向已验证可访问的页面。
 
-### 生成 0.1.6 离线示例
+### 生成 0.1.7 离线示例
 
 在仓库根目录运行，使用 Node.js 22 和 pnpm 9.15.4。
 

@@ -23,3 +23,22 @@ uvx --from "qualiquery[mcp]==0.1.7" qualiquery mcp-doctor --json
 ## 下载验证
 
 请对照本次 Release 的 `SHA256SUMS.txt` 和 `SHA256SUMS-portable.txt` 验证下载。应用内更新使用 Tauri 签名，GitHub 构建证明可核对产物来源。Windows 文件没有 Authenticode 发布者证书，系统可能显示未知发布者。
+
+- 安装器 SHA256 为 `af3c7645e6fc4013b0d37316085137a8bb0712f6379dea4694f9460f95b9a25a`。
+- 便携 ZIP SHA256 为 `455e40a11c4faeeb1d1742ae589d8ebee84cac22b550ba0d17e4bb0268454d26`。
+- Python wheel SHA256 为 `8045b9802f16cba128a402d4bcf4c0a0f2a86f77c279154c801683431d562b22`。
+
+使用 GitHub CLI 对照构建提交验证附件。将文件与相应签名证明放在同一目录。安装器与 MSI 使用 desktop-release 证明，便携 ZIP 和 wheel 使用 ci 证明。
+
+```powershell
+gh attestation verify QualiQuery_0.1.7_x64-setup.exe --repo QualiQuery/QualiQuery --bundle QualiQuery-v0.1.7-desktop-release.sigstore.json --source-digest 1bcfa5066f750046ccbe5ffaefc8ed7e585d05f4 --signer-workflow QualiQuery/QualiQuery/.github/workflows/desktop-release.yml --deny-self-hosted-runners
+gh attestation verify qualiquery-0.1.7-py3-none-any.whl --repo QualiQuery/QualiQuery --bundle QualiQuery-v0.1.7-ci.sigstore.json --source-digest 1bcfa5066f750046ccbe5ffaefc8ed7e585d05f4 --signer-workflow QualiQuery/QualiQuery/.github/workflows/ci.yml --deny-self-hosted-runners
+```
+
+## 验收范围
+
+[Windows 构建](https://github.com/QualiQuery/QualiQuery/actions/runs/53256324436)通过 NSIS 全新安装、从 0.1.4 原地升级、已安装 MCP 与卸载测试。MSI 已核对构建证明，未单独实测安装。安装器大小为 25.60 MiB。[完整校验清单](https://github.com/QualiQuery/QualiQuery/blob/main/docs/releases/v0.1.7.sha256)覆盖 13 个附件。
+
+## English
+
+MCP now separates the registered organization from the algorithm or service name in CAC records. The original `scope` remains available. Windows ships the Python runtime alongside the server so it can start without unpacking into a temporary directory. If the native window fails to open, run `.\qualiquery-server.exe --browser auto` from the installation directory. Verify the files against the signed build provenance above. Windows may show an unknown publisher because the packages have no Authenticode certificate.

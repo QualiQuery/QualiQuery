@@ -1,10 +1,40 @@
 # 验证 QualiQuery 下载文件
 
-[下载 0.1.6](https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.6) · [13 个附件的 SHA256](releases/v0.1.6.sha256) · [发行说明](RELEASE-NOTES-0.1.6.md)
+[下载 0.1.7](https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.7) · [13 个附件的 SHA256](releases/v0.1.7.sha256) · [发行说明](RELEASE-NOTES-0.1.7.md)
 
 Windows 安装器与便携版程序尚无 Authenticode 发布者签名。系统可能显示「未知发布者」。如下载来源不明、校验值不符或验签失败，请停止安装。
 
 ## Verify a download
+
+下载目标文件和对应的 Sigstore 证明，放在同一个目录。打开 PowerShell，运行下方相应命令。核对便携包时将第二条命令中的 wheel 文件名替换为 `QualiQuery-0.1.7-portable-windows-x64.zip`。验签失败请停止安装。
+
+Download the matching bundle alongside the file. Run the corresponding [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) command below. For the portable ZIP, replace the wheel filename in the second command. Stop if verification fails. Windows may display an unknown publisher.
+
+| 文件 / File | 证明 / Bundle | 构建 / Build |
+| --- | --- | --- |
+| NSIS、MSI、.exe.sig、latest*.json、SHA256SUMS.txt | [desktop-release](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.7/QualiQuery-v0.1.7-desktop-release.sigstore.json) | [Windows](https://github.com/QualiQuery/QualiQuery/actions/runs/53256324436) |
+| 便携 ZIP、wheel、HTML | [ci](https://github.com/QualiQuery/QualiQuery/releases/download/v0.1.7/QualiQuery-v0.1.7-ci.sigstore.json) | [CI](https://github.com/QualiQuery/QualiQuery/actions/runs/53256273262) |
+
+```powershell
+gh attestation verify QualiQuery_0.1.7_x64-setup.exe --repo QualiQuery/QualiQuery --bundle QualiQuery-v0.1.7-desktop-release.sigstore.json --source-digest 1bcfa5066f750046ccbe5ffaefc8ed7e585d05f4 --signer-workflow QualiQuery/QualiQuery/.github/workflows/desktop-release.yml --deny-self-hosted-runners
+gh attestation verify qualiquery-0.1.7-py3-none-any.whl --repo QualiQuery/QualiQuery --bundle QualiQuery-v0.1.7-ci.sigstore.json --source-digest 1bcfa5066f750046ccbe5ffaefc8ed7e585d05f4 --signer-workflow QualiQuery/QualiQuery/.github/workflows/ci.yml --deny-self-hosted-runners
+```
+
+两份证明共覆盖 10 个构建产物。另有两份证明文件及单独生成的 `SHA256SUMS-portable.txt`，共 13 个附件。可用 `Get-FileHash .\QualiQuery_0.1.7_x64-setup.exe -Algorithm SHA256` 核对安装器。手动比对哈希时请从可信页面获取参考值。
+
+| 0.1.7 文件 | SHA256 |
+| --- | --- |
+| Windows x64 安装器 | `af3c7645e6fc4013b0d37316085137a8bb0712f6379dea4694f9460f95b9a25a` |
+| 便携 ZIP | `455e40a11c4faeeb1d1742ae589d8ebee84cac22b550ba0d17e4bb0268454d26` |
+| Python wheel | `8045b9802f16cba128a402d4bcf4c0a0f2a86f77c279154c801683431d562b22` |
+
+## 0.1.6 历史验证 / Earlier release
+
+[下载 0.1.6](https://github.com/QualiQuery/QualiQuery/releases/tag/v0.1.6) · [13 个附件的 SHA256](releases/v0.1.6.sha256) · [发行说明](RELEASE-NOTES-0.1.6.md)
+
+Windows 安装器与便携版程序尚无 Authenticode 发布者签名。系统可能显示「未知发布者」。如下载来源不明、校验值不符或验签失败，请停止安装。
+
+### Verify 0.1.6
 
 下载目标文件和对应的 Sigstore 证明，放在同一个目录。打开 PowerShell，运行下方相应命令。核对便携包时将第二条命令中的 wheel 文件名替换为 `QualiQuery-0.1.6-portable-windows-x64.zip`。验签失败请停止安装。
 
